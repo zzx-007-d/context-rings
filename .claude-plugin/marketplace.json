@@ -1,0 +1,13 @@
+{
+  "name": "zzx-rings",
+  "description": "Personal mods kept on this computer only",
+  "owner": {
+    "name": "zzx-007-d"
+  },
+  "plugins": [
+    {
+      "name": "context-rings",
+      "source": "./"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "master-eval",
+  "version": "0.1.0",
+  "description": "Test harness for the Master prompt button: sends a batch of rewrite requests through the same model call the button makes and writes the replies to a file"
+}

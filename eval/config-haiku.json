@@ -1,0 +1,19 @@
+{
+  "repeats": 3,
+  "concurrency": 8,
+  "arms": [
+    { "name": "sonnet-high", "effort": "high", "thinking": false },
+    { "name": "haiku-medium", "model": "haiku", "effort": "medium", "thinking": false },
+    { "name": "haiku-high", "model": "haiku", "effort": "high", "thinking": false },
+    { "name": "haiku-high-on", "model": "haiku", "effort": "high", "thinking": true },
+    { "name": "haiku-xhigh-on", "model": "haiku", "effort": "xhigh", "thinking": true }
+  ],
+  "comparisons": [
+    ["sonnet-high", "haiku-medium"],
+    ["sonnet-high", "haiku-high"],
+    ["sonnet-high", "haiku-high-on"],
+    ["sonnet-high", "haiku-xhigh-on"]
+  ],
+  "judge": { "model": "opus", "effort": "medium", "thinking": true },
+  "decision": { "maxP90Seconds": 10 }
+}

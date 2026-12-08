@@ -1,0 +1,11 @@
+{
+  "repeats": 3,
+  "concurrency": 8,
+  "arms": [
+    { "name": "before", "effort": "high", "thinking": false, "rev": "HEAD" },
+    { "name": "now", "effort": "high", "thinking": false }
+  ],
+  "comparisons": [["before", "now"]],
+  "judge": { "model": "opus", "effort": "medium", "thinking": true },
+  "decision": { "maxP90Seconds": 10 }
+}

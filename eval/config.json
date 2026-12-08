@@ -1,0 +1,20 @@
+{
+  "repeats": 3,
+  "concurrency": 8,
+  "arms": [
+    { "name": "medium-off", "effort": "medium", "thinking": false },
+    { "name": "current", "effort": "high", "thinking": false },
+    { "name": "medium-on", "effort": "medium", "thinking": true },
+    { "name": "high-on", "effort": "high", "thinking": true },
+    { "name": "xhigh-on", "effort": "xhigh", "thinking": true }
+  ],
+  "comparisons": [
+    ["medium-off", "current"],
+    ["medium-off", "medium-on"],
+    ["medium-off", "high-on"],
+    ["medium-off", "xhigh-on"],
+    ["high-on", "xhigh-on"]
+  ],
+  "judge": { "model": "opus", "effort": "medium", "thinking": true },
+  "decision": { "maxP90Seconds": 10 }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "context-rings",
+  "version": "0.1.0",
+  "description": "A compact row above the prompt: rings for the context window and the 5-hour and 7-day limits, the prompt cache's time left, and buttons to rewrite the draft into a stronger prompt (Master prompt, or /master), compact the conversation and open the Background tasks pane; toggled with /context-rings",
+  "author": {
+    "name": "zzx-007-d"
+  },
+  "types": "./types/index.d.ts"
+}
