@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs the checks before every push and stops it if one fails.
+# Turn it on once per clone: git config core.hooksPath .githooks
+# shortcut: it checks the files as they are on disk, not the commits being pushed; check out those commits if uncommitted changes ever hide a failure.
+set -e
+
+claude plugin validate . </dev/null
+claude plugin test . </dev/null
+
+# Only an interactive Claude Code session writes this folder, so a new clone lacks it.
+if [ -d .claude-plugin/types ]; then
+  tsc -p . </dev/null
+else
+  echo 'Type check NOT run: .claude-plugin/types/ is missing. Run "claude --plugin-dir ." here once.' >&2
+fi

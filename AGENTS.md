@@ -4,7 +4,13 @@ A Claude Code mod: a row of rings and buttons above the prompt. `README.md` desc
 
 ## Where things are
 
-- `hooks/register.tsx`: the whole mod. `types/index.d.ts` declares its shared state.
+- `hooks/register.tsx`: the whole mod. `types/index.d.ts` declares its shared state. In file order, with names to search for:
+  - Colors and ring drawing: `contextTone`, `limitTone`, `ringSvg`, `motionOf`.
+  - Reading and updating the figures: `setLimits`, `setCache`, `readAppLimits` (the desktop app's usage card), `refresh`, `tick`.
+  - Tasks button: `toggleTasks`.
+  - Compact button: `COMPACT_INSTRUCTIONS`, `runCompact`.
+  - Master prompt button: `MASTER_SYSTEM`, `recentConversation`, `rewriteDraft`, `undoRewrite`, `pressMaster`.
+  - `register`, at the end: the event handlers, the two commands and the row itself (`AbovePrompt`).
 - `tests/rings.test.tsx`: all the tests. The test kit can't simulate `/clear`, so check that by hand.
 - `eval/`: measures the Master prompt rewrites by calling real models. `eval/mod/` is a separate helper mod that only the evaluation loads.
 
@@ -19,6 +25,8 @@ tsc -p .
 ```
 
 `tsc` needs `.claude-plugin/types/`, which git ignores. If it reports `TS5083: Cannot read file`, that folder is missing: ask the user to run `claude --plugin-dir .` here once, as only an interactive session writes it (`claude -p` doesn't). Until then, report the type check as not run and leave `tsconfig.json` and the code as they are.
+
+`.githooks/pre-push` runs the same checks before every push and stops it if one fails. Each clone turns it on once with `git config core.hooksPath .githooks`. If it stops a push, fix the cause; don't skip it with `--no-verify`.
 
 ## Changing Master prompt
 

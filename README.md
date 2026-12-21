@@ -40,3 +40,9 @@ After editing a file here, type `/reload-plugins` in Claude Code.
 ## Checks
 
 In this folder, `claude plugin validate .` checks the mod and `claude plugin test .` runs its tests. `tsc -p .` type-checks it once Claude Code has written `.claude-plugin/types/`, which it does when it loads the mod for development.
+
+To run them by themselves before every push, and stop the push if one fails, type this once in each clone:
+
+```shell
+git config core.hooksPath .githooks
+```
