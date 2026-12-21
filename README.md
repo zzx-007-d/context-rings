@@ -6,7 +6,7 @@ A compact row above Claude Code's prompt, in place of the bar of the old context
 ◔ 9% context   ○ 5% 2h 15m   ◕ 81% 6d   ◕ warm 53m cache   Master prompt  Compact ✎  Tasks
 ```
 
-Kept for personal use on this computer only.
+Kept for personal use.
 
 ## What it shows
 

@@ -82,7 +82,22 @@ const MAX_TOKENS = num('MASTER_MAX_TOKENS')
 const MODEL = /const MASTER_MODEL = '([^']+)'/.exec(source)[1]
 
 // --- Running a batch through the eval mod ------------------------------------
-const runBatch = (name, batch) => {
+// The mod can read at most 4 MiB at a time, so a bigger batch goes in several files.
+const MAX_JOBS_BYTES = 3_500_000
+const partsOf = jobs => {
+  const parts = [[]]
+  let size = 0
+  for (const job of jobs) {
+    const bytes = Buffer.byteLength(JSON.stringify(job))
+    if (size > 0 && size + bytes > MAX_JOBS_BYTES) { parts.push([]); size = 0 }
+    parts.at(-1).push(job)
+    size += bytes
+  }
+  return parts
+}
+const runBatch = (name, batch) =>
+  partsOf(batch.jobs).flatMap((jobs, i) => runPart(i === 0 ? name : `${name}-${i + 1}`, { ...batch, jobs }))
+const runPart = (name, batch) => {
   const jobsPath = join(runDir, `${name}-jobs.json`), outPath = join(runDir, `${name}-out.json`)
   writeFileSync(jobsPath, JSON.stringify(batch))
   // A failed run must not leave the last run's answers to be read as its own.

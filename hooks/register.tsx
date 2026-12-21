@@ -466,13 +466,13 @@ const toggleTasks = async ($: EngineInterface) => {
   if (layout.open_panes?.every(p => p === 'tasks')) await view('close_pane', { pane: 'all' })
 }
 
-// What the ✎ half tells /compact to keep when the prompt box is empty. The
-// session's own model writes the summary and has read the whole conversation,
-// so it only needs to know what matters; no other model is asked.
 // Set when the conversation is really compacted, so a /compact the buttons ran
 // can tell whether it did anything.
 let isCompacted = false
 
+// What the ✎ half tells /compact to keep when the prompt box is empty. The
+// session's own model writes the summary and has read the whole conversation,
+// so it only needs to know what matters; no other model is asked.
 const COMPACT_INSTRUCTIONS =
   "Tieni: l'obiettivo in corso e a che punto siamo; i file e i percorsi toccati, con quello che non è ancora " +
   'committato; le decisioni prese e perché, compresi gli approcci scartati e il motivo; numeri e risultati delle ' +

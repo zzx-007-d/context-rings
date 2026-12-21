@@ -24,7 +24,7 @@ $env:EVAL_CONFIG='eval/config-prompt.json'; node eval/master-eval.mjs all <nome-
 
 Un braccio con `"rev"` usa le istruzioni di quel commit; senza, quelle dei file come sono adesso.
 
-Con tutte le bozze si possono usare al massimo due bracci: con tre, il file delle richieste supera i 4 MB e il mod di prova si rifiuta di leggerlo. In quel caso si fanno due giri, o si scelgono meno bozze con `EVAL_ONLY`.
+Lo script divide le richieste in più file, perché il mod di prova ne può leggere al massimo 4 MB per volta: bracci e bozze non hanno quindi un limite. Le chiamate però crescono in fretta: con i cinque bracci di `eval/config.json` e tutte le bozze sono 705 riscritture, più altrettanti controlli e confronti. Per spendere meno si scelgono meno bozze con `EVAL_ONLY`.
 
 ## Come funziona
 
