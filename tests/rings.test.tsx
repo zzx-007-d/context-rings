@@ -305,6 +305,23 @@ test('a refused Compact ✎ puts the instructions back in the box', async ($, on
   expect(toasts).toHaveLength(1)
 })
 
+// The box can refuse the text (a dialog is open): the message then carries it.
+test('instructions the box will not take back are shown in the message', async ($, on) => {
+  let box = 'keep the eval numbers'
+  on('prompt.read', () => ({ value: { text: box, cursor: 0 } }) as never)
+  on('prompt.fill', (_$: unknown, e: { text: string }) => {
+    if (e.text !== '') return { isFilled: false } as never
+    box = ''
+    return { isFilled: true } as never
+  })
+  on('command.run', { command: 'compact' }, () => ({ text: 'Not enough messages to compact.' }) as never)
+  const { ui, toasts } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'compact-notes' })
+  expect(toasts).toHaveLength(1)
+  expect(toasts[0]).toContain('Not enough messages to compact.')
+  expect(toasts[0]).toContain('keep the eval numbers')
+})
+
 // Pressed while Claude works, /compact waits for the turn to end: what was
 // typed in the box meanwhile stays, and so do the instructions.
 test('a refused Compact ✎ keeps both its instructions and what was typed meanwhile', async ($, on) => {
@@ -962,6 +979,20 @@ test('Undo leaves an edited rewrite alone', async ($, on) => {
   expect(await label(ui)).toBe('Master prompt')
 })
 
+test('an Undo the box refuses can be pressed again', async ($, on) => {
+  const opts = { draft: 'fix it', fills: true }
+  const kit = masterKit(on, opts)
+  const { ui, toasts } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'master' })
+  opts.fills = false
+  await ui.press({ key: 'master' })
+  expect(toasts).toContain("Couldn't put the draft back in the prompt box.")
+  expect(await label(ui)).toBe('Undo')
+  opts.fills = true
+  await ui.press({ key: 'master' })
+  expect(kit.filled).toEqual(['Stronger draft 1', 'fix it'])
+})
+
 test('a reload puts the button back to Master prompt', async ($, on) => {
   masterKit(on, { draft: 'fix it' })
   const { ui } = await mountWith($, on, 'desktop')
@@ -977,6 +1008,17 @@ test('a conversation that cannot be read leaves only the draft', async ($, on) =
   const { ui } = await mountWith($, on, 'desktop', BASE, { deny: 'not allowed' })
   await ui.press({ key: 'master' })
   expect(kit.asked[0]!.prompt.startsWith('<draft>')).toBe(true)
+})
+
+test('a long message cut through an emoji sends no half character', async ($, on) => {
+  const kit = masterKit(on, { draft: 'go on' })
+  const text = `${'a'.repeat(749)}😀${'b'.repeat(2_000)}👍`
+  const { ui } = await mountWith($, on, 'desktop', BASE, [{ role: 'user', text, toolUses: [] }])
+  await ui.press({ key: 'master' })
+  const prompt = kit.asked[0]!.prompt
+  expect(prompt).toContain('a\n[…]\nb')
+  expect(prompt).not.toMatch(/\p{Surrogate}/u)
+  expect(prompt).toContain('👍')
 })
 
 test('tags inside the draft or the conversation are neutralized', async ($, on) => {
@@ -1032,9 +1074,11 @@ test('/master says why when the model call is refused', async ($, on) => {
   })
   const { ui } = await mountWith($, on, 'desktop')
   const out = await $.command.run({ ...MASTER_RUN, args: 'fix it' })
+  // The box takes nothing here, so the answer gives the draft back.
+  expect(out.text).toContain('Your draft: fix it')
   // The test kit passes on an error of its own, not the one thrown here, so
   // only the message's shape is checked: the reason follows, with no "Error:".
-  expect(out.text).toMatch(/^Couldn't rewrite the draft: (?!Error:)\S.*\.$/)
+  expect(out.text).toMatch(/^Couldn't rewrite the draft: (?!Error:)\S/)
   expect(out.isTextDisplayOnly).toBe(true)
   expect(await label(ui)).toBe('Master prompt')
 })
@@ -1042,9 +1086,30 @@ test('/master says why when the model call is refused', async ($, on) => {
 test('/master leaves the box alone if something was typed there meanwhile', async ($, on) => {
   const kit = masterKit(on, { draft: '', typed: 'my own words' })
   const { toasts } = await mountWith($, on, 'desktop')
-  await $.command.run({ ...MASTER_RUN, args: 'fix it' })
+  const out = await $.command.run({ ...MASTER_RUN, args: 'fix it' })
   expect(kit.filled).toEqual([])
+  expect(out.text).toBe('The draft was not rewritten. Your draft: fix it')
   expect(toasts).toContain('The draft changed while it was being rewritten, so it was left as it is.')
+})
+
+test('/master puts the draft in the prompt box when the model fails', async ($, on) => {
+  const kit = masterKit(on, { draft: '', reply: { isAnswered: false, reason: 'api-error', status: 429, error: 'rate_limit', usage: {} } })
+  await mountWith($, on, 'desktop')
+  const out = await $.command.run({ ...MASTER_RUN, args: 'fix the login bug' })
+  expect(kit.filled).toEqual(['fix the login bug'])
+  expect(out.text).toBe('The draft was not rewritten. Your draft is in the prompt box.')
+})
+
+test('a second /master while one works gives its draft back', async ($, on) => {
+  const kit = masterKit(on, { draft: '', hold: true })
+  const { ui } = await mountWith($, on, 'desktop')
+  const first = $.command.run({ ...MASTER_RUN, args: 'fix it' })
+  await ui.drawn()
+  const out = await $.command.run({ ...MASTER_RUN, args: 'add a test' })
+  expect(out.text).toContain('Your draft: add a test')
+  kit.release()
+  await first
+  expect(kit.filled).toEqual(['Stronger draft 1'])
 })
 
 // /master starts the session without an answer from Claude, so the session has
@@ -1258,6 +1323,18 @@ test('a refilled cache ring grows back, then runs down from full', async ($, on)
   const refilled = await ringOf(ui, 'cache')
   expect(refilled).toContain('@keyframes grow')
   expect(refilled).toContain(`drain ${60 * 60_000 - 500}ms linear 500ms forwards`)
+})
+
+test('a cache ring redrawn between two minutes goes on from the time left', async ($, on) => {
+  masterKit(on, { draft: 'x' })
+  const { ui, clock } = await mountWith($, on, 'desktop', { ...BASE, cache: { expiresAt: NOW + 5 * 60_000, ttl: '5m' } })
+  await clock.advance(50_000)
+  await ui.press({ key: 'master' })
+  await ui.drawn()
+  const ring = await ringOf(ui, 'cache')
+  expect(ring).toContain('drain 250000ms linear 0ms forwards')
+  expect(ring).not.toContain('@keyframes grow')
+  expect(await ui.find({ type: 'Text', text: 'warm 5m' })).toBeDefined()
 })
 
 test('a cold cache ring has nothing left to run down', async ($, on) => {

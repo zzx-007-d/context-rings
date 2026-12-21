@@ -35,10 +35,10 @@ Con tutte le bozze si possono usare al massimo due bracci: con tre, il file dell
   1. *Uno script senza modello*: al massimo 60 parole aggiunte (120 se la bozza chiede ambizione) e 250 in tutto, percorsi, codice e citazioni della bozza conservati, nessun preambolo, al massimo 2 segnaposti, stessa lingua.
   2. *Il giudice risponde alle domande sì/no della bozza* e dice se la riscrittura è meglio, pari o peggio della bozza così com'è.
   3. *Il giudice confronta due riscritture della stessa bozza*: chiede con quale l'agente farebbe quello che la persona voleva. Il metro è diverso dalle regole date a Sonnet, e l'ordine A/B è bilanciato.
-- **Decisione**: si passa al braccio più caro solo se vince i confronti con il limite basso dell'intervallo al 95% sopra il 50%, se non sbaglia più domande sì/no e se il 90° percentile del tempo resta sotto i 10 secondi. Gli intervalli si calcolano ricampionando le bozze intere.
+- **Decisione**: si passa al braccio più caro solo se vince i confronti con il limite basso dell'intervallo al 95% sopra il 50%, se non sbaglia più domande sì/no, se non ha più chiamate fallite e se il 90° percentile del tempo, chiamate fallite comprese, resta sotto i 10 secondi. Gli intervalli si calcolano ricampionando le bozze intere.
 
 ## Rifare le bozze
 
 `node eval/extract.mjs` rilegge le conversazioni salvate in `~/.claude/projects` e scrive `eval/data/pool.json`. Le bozze sono state scelte da lì una volta sola. Sceglierne di nuove cambia la prova, quindi i giri fatti prima non sono più confrontabili.
 
-`eval/data/` contiene messaggi privati ed è esclusa da git (`.git/info/exclude`).
+`eval/data/` contiene messaggi privati ed è esclusa da git (`.gitignore`).

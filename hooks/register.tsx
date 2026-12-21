@@ -517,7 +517,15 @@ const runCompact = async ($: EngineInterface, withInstructions: boolean) => {
   if (why === undefined) return
   if (typed) {
     const meanwhile = (await $.prompt.read()).text
-    await $.prompt.fill({ text: meanwhile ? `${typed}\n\n${meanwhile}` : typed, mode: 'replace' })
+    // The box may never have let go of the instructions (a dialog open at the press).
+    const isBack =
+      meanwhile.trim() === typed ||
+      (await $.prompt.fill({ text: meanwhile ? `${typed}\n\n${meanwhile}` : typed, mode: 'replace' })).isFilled
+    if (!isBack) {
+      // The message is then the only place left to copy them from, so it stays a minute.
+      $.ui.toast(`Couldn't compact: ${why}\nYour instructions couldn't go back in the prompt box: ${typed}`, { timeoutMs: 60_000 })
+      return
+    }
   }
   $.ui.toast(`Couldn't compact: ${why}`)
 }
@@ -564,8 +572,9 @@ const CONTEXT_MESSAGE_CHARS = 1_500
 const CONTEXT_CHARS = 10_000
 
 // Long messages keep their start and end, where requests and conclusions usually are.
+// A cut through an emoji leaves half a character, which is dropped.
 const clip = (text: string, max: number) =>
-  text.length <= max ? text : `${text.slice(0, max / 2)}\n[…]\n${text.slice(-max / 2)}`
+  (text.length <= max ? text : `${text.slice(0, max / 2)}\n[…]\n${text.slice(-max / 2)}`).replace(/\p{Surrogate}/gu, '')
 
 // The conversation's last messages, as text, for the rewrite; empty when there
 // are none or they can't be read. Tool calls and their results are left out.
@@ -716,7 +725,11 @@ const undoRewrite = async ($: EngineInterface) => {
     return
   }
   const filled = await $.prompt.fill({ text: masterDraft, mode: 'replace' })
-  if (!filled.isFilled) $.ui.toast("Couldn't put the draft back in the prompt box.")
+  if (!filled.isFilled) {
+    // Undo stays, to be pressed again: the draft is nowhere else.
+    await setMaster($, 'undo')
+    $.ui.toast("Couldn't put the draft back in the prompt box.")
+  }
 }
 
 const pressMaster = async ($: EngineInterface, isAmbitious = false) => {
@@ -733,6 +746,20 @@ const pressMaster = async ($: EngineInterface, isAmbitious = false) => {
   if (masterStop) return
   if (state === 'undo') await undoRewrite($)
   else await rewriteDraft($, undefined, isAmbitious)
+}
+
+// After a /master that rewrote nothing: the draft was typed in the command, not
+// in the prompt box, so it's put there, or given back in the command's answer
+// when the box holds something else or refuses it.
+const giveBack = async ($: EngineInterface, draft: string) => {
+  try {
+    const box = (await $.prompt.read()).text
+    if (box.trim() === draft) return ''
+    if (box === '' && (await $.prompt.fill({ text: draft, mode: 'replace' })).isFilled) return ' Your draft is in the prompt box.'
+  } catch {
+    // No box to put it in.
+  }
+  return ` Your draft: ${draft}`
 }
 
 const MASTER_LABEL: Record<Master, string> = { idle: 'Master prompt', working: 'Stop', undo: 'Undo' }
@@ -808,13 +835,13 @@ export const register: Register = on => {
   on('command.run', { command: 'master' }, async ($, e) => {
     const draft = e.args.trim()
     if (draft === '') return { text: 'Usage: /master <draft>', isTextDisplayOnly: true }
-    if (masterStop) return { text: 'A rewrite is already under way.', isTextDisplayOnly: true }
+    if (masterStop) return { text: `A rewrite is already under way. Your draft: ${draft}`, isTextDisplayOnly: true }
     let text: string
     try {
-      text = (await rewriteDraft($, draft)) ? 'The rewrite is in the prompt box.' : 'The draft was not rewritten.'
+      text = (await rewriteDraft($, draft)) ? 'The rewrite is in the prompt box.' : `The draft was not rewritten.${await giveBack($, draft)}`
     } catch (err) {
       // The engine refused to send the request (a policy that blocks the model).
-      text = `Couldn't rewrite the draft: ${errorText(err)}.`
+      text = `Couldn't rewrite the draft: ${errorText(err)}.${await giveBack($, draft)}`
     }
     // The command started the session but brought no answer, so no limits of
     // the session's own: the app's card may answer now, so it's read at once.
@@ -944,8 +971,11 @@ export const register: Register = on => {
       if (left > 0) {
         // Yellow in the cache's last fifth (the last 12 minutes of an hour).
         const tone = left <= held.ttlMs / 5 ? 'warning' : 'accent'
-        // The ring runs down smoothly between the minutes the figure moves at.
-        items.push(figure('cache', left / held.ttlMs, tone, `warm ${minutesLeft(left)}`, 'cache', false, left))
+        // The ring runs down smoothly between the minutes the figure moves at. A
+        // redraw between them starts it from the time really left; just after the
+        // figure moved it keeps the same picture, so a refill isn't started over.
+        const ringLeft = clockTime - time < MOTION_MS ? left : held.expiresAt! - clockTime
+        items.push(figure('cache', ringLeft / held.ttlMs, tone, `warm ${minutesLeft(left)}`, 'cache', false, ringLeft))
       } else {
         // The next message sends the whole conversation again, uncached.
         items.push(figure('cache', 0, 'muted', 'cold', 'cache', true))

@@ -1,2 +1,4 @@
 # Written by Claude Code when it loads the mod for development
 .claude-plugin/types/
+# Drafts taken from saved conversations and test outputs: private
+eval/data/

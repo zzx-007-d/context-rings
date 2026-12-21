@@ -40,7 +40,7 @@ const MASTER_SYSTEM = systemIn(source)
 const systemOf = arm => (arm.rev ? systemIn(execFileSync('git', ['show', `${arm.rev}:hooks/register.tsx`], { cwd: here, encoding: 'utf8' }).replace(/\r\n/g, '\n')) : MASTER_SYSTEM)
 // The pieces below are copied by hand: stop if the button's code no longer has them.
 const COPIED = [
-  'text.length <= max ? text : `${text.slice(0, max / 2)}\\n[…]\\n${text.slice(-max / 2)}`',
+  "(text.length <= max ? text : `${text.slice(0, max / 2)}\\n[…]\\n${text.slice(-max / 2)}`).replace(/\\p{Surrogate}/gu, '')",
   "text.replace(/<\\/(message|conversation|draft)>/gi, '</ $1>')",
   '/^```[^\\n]*\\n([\\s\\S]*?)\\n```$/.exec(t)',
   'const entry = `<message role="${row.role}">\\n${untag(clip(text, CONTEXT_MESSAGE_CHARS))}\\n</message>`',
@@ -52,7 +52,7 @@ const changed = COPIED.filter(s => !source.includes(s))
 if (changed.length > 0) throw new Error(`hooks/register.tsx no longer matches the copy in eval/master-eval.mjs; update the copy:\n${changed.join('\n')}`)
 const num = name => Number(new RegExp(`const ${name} = ([\\d_]+)`).exec(source)[1].replace(/_/g, ''))
 const CONTEXT_MESSAGES = num('CONTEXT_MESSAGES'), CONTEXT_MESSAGE_CHARS = num('CONTEXT_MESSAGE_CHARS'), CONTEXT_CHARS = num('CONTEXT_CHARS')
-const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max / 2)}\n[…]\n${text.slice(-max / 2)}`)
+const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max / 2)}\n[…]\n${text.slice(-max / 2)}`).replace(/\p{Surrogate}/gu, '')
 const untag = text => text.replace(/<\/(message|conversation|draft)>/gi, '</ $1>')
 const unfence = text => {
   const t = text.trim()
@@ -78,8 +78,7 @@ const promptOf = d => {
   const conversation = conversationOf(d.before ?? [])
   return `${conversation ? `<conversation>\n${conversation}\n</conversation>\n\n` : ''}<draft>\n${untag(d.draft)}\n</draft>\n\nRewrite this draft.`
 }
-const masterCall = /\$\.model\.complete\(\s*\{([\s\S]*?)\},\s*\{ signal/.exec(source)[1]
-const MAX_TOKENS = Number(/maxTokens: ([\d_]+)/.exec(masterCall)[1].replace(/_/g, ''))
+const MAX_TOKENS = num('MASTER_MAX_TOKENS')
 const MODEL = /const MASTER_MODEL = '([^']+)'/.exec(source)[1]
 
 // --- Running a batch through the eval mod ------------------------------------
@@ -226,8 +225,9 @@ const report = () => {
     }
     const yn = Object.values(ynByDraft).flat(), better = Object.values(betterByDraft).flat(), worse = Object.values(worseByDraft).flat()
     const ynCi = bootstrap(ynByDraft, mean), betterCi = bootstrap(betterByDraft, mean), worseCi = bootstrap(worseByDraft, mean)
-    armStats[arm.name] = { yn: mean(yn), p90: pct(ok.map(r => r.ms), 0.9) / 1000 }
-    md += `| ${arm.name} | ${arm.model ?? model} | ${arm.effort} | ${arm.thinking ? 'on' : 'off'} | ${rs.length - ok.length} | ${(pct(ok.map(r => r.ms), 0.5) / 1000).toFixed(1)} | ${(pct(ok.map(r => r.ms), 0.9) / 1000).toFixed(1)} | ${Math.round(mean(ok.map(r => r.outputTokens)))} | ${Math.round(mean(ok.map(r => words(r.text).length)))} | ${f1(mean(scriptFail))} | ${f1(mean(yn))} (${f1(ynCi[0])}–${f1(ynCi[1])}) | ${f1(mean(better))} (${f1(betterCi[0])}–${f1(betterCi[1])}) | ${f1(mean(worse))} (${f1(worseCi[0])}–${f1(worseCi[1])}) |\n`
+    // Failed calls count in the p90: a timeout is the slowest answer of all.
+    armStats[arm.name] = { yn: mean(yn), failed: (rs.length - ok.length) / rs.length, p90: pct(rs.map(r => r.ms), 0.9) / 1000 }
+    md += `| ${arm.name} | ${arm.model ?? model} | ${arm.effort} | ${arm.thinking ? 'on' : 'off'} | ${rs.length - ok.length} | ${(pct(ok.map(r => r.ms), 0.5) / 1000).toFixed(1)} | ${armStats[arm.name].p90.toFixed(1)} | ${Math.round(mean(ok.map(r => r.outputTokens)))} | ${Math.round(mean(ok.map(r => words(r.text).length)))} | ${f1(mean(scriptFail))} | ${f1(mean(yn))} (${f1(ynCi[0])}–${f1(ynCi[1])}) | ${f1(mean(better))} (${f1(betterCi[0])}–${f1(betterCi[1])}) | ${f1(mean(worse))} (${f1(worseCi[0])}–${f1(worseCi[1])}) |\n`
   }
   md += `\nScript checks: at most 60 words added (120 when the draft asks for ambition) and 250 in all, exact bits of the draft kept, no preface, at most 2 placeholders, same language. Yes/no checks: the draft's own questions, answered by the judge. Intervals: 95%, resampling drafts.\n\n`
   md += `## Script checks by rule (share failed)\n\n| Arm | ${Object.keys(checks.find(c => c.script)?.script ?? {}).filter(k => !k.startsWith('_')).join(' | ')} |\n|---|${'---|'.repeat(6)}\n`
@@ -237,13 +237,13 @@ const report = () => {
     md += `| ${arm.name} | ${Object.keys(cs[0].script).filter(k => !k.startsWith('_')).map(k => f1(mean(cs.map(c => (c.script[k] ? 0 : 1))))).join(' | ')} |\n`
   }
   if (pairs.length) {
-    md += `\n## Pairwise\n\nWin rate of the second arm over the first, ties counting half. The decision rule: adopt the second only if the interval's low end is above 50%, its yes/no failures don't rise and its p90 stays under ${config.decision.maxP90Seconds} s.\n\n| First | Second | Second wins | Ties | First wins | Win rate (95%) | Adopt? |\n|---|---|---|---|---|---|---|\n`
+    md += `\n## Pairwise\n\nWin rate of the second arm over the first, ties counting half. The decision rule: adopt the second only if the interval's low end is above 50%, its yes/no failures and failed calls don't rise and its p90, failed calls included, stays under ${config.decision.maxP90Seconds} s.\n\n| First | Second | Second wins | Ties | First wins | Win rate (95%) | Adopt? |\n|---|---|---|---|---|---|---|\n`
     for (const [x, y] of config.comparisons) {
       const ps = pairs.filter(p => p.pair === `${x}~${y}` && p.winner)
       const byDraft = {}
       for (const p of ps) (byDraft[p.draft] ??= []).push(p.winner === y ? 1 : p.winner === 'tie' ? 0.5 : 0)
       const all = Object.values(byDraft).flat(), ci = bootstrap(byDraft, mean)
-      const adopt = ci[0] > 0.5 && armStats[y].yn <= armStats[x].yn && armStats[y].p90 < config.decision.maxP90Seconds
+      const adopt = ci[0] > 0.5 && armStats[y].yn <= armStats[x].yn && armStats[y].failed <= armStats[x].failed && armStats[y].p90 < config.decision.maxP90Seconds
       md += `| ${x} | ${y} | ${ps.filter(p => p.winner === y).length} | ${ps.filter(p => p.winner === 'tie').length} | ${ps.filter(p => p.winner === x).length} | ${f1(mean(all))} (${f1(ci[0])}–${f1(ci[1])}) | ${adopt ? 'yes' : 'no'} |\n`
     }
     md += `\n## Pairwise by draft (second arm's win rate)\n\n| Draft | Kind | ${config.comparisons.map(([x, y]) => `${y} vs ${x}`).join(' | ')} |\n|---|---|${'---|'.repeat(config.comparisons.length)}\n`
