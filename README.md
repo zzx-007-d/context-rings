@@ -2,9 +2,7 @@
 
 A row above Claude Code's prompt that shows how full the conversation is, how much of your plan's limits you've used and how long the prompt cache stays warm. Its buttons rewrite your draft into a stronger prompt, compact the conversation and open the Background tasks pane.
 
-```
-◔ 9% context   ○ 5% 2h 15m   ◕ 81% 6d   ◕ warm 53m cache   Master prompt ★  Compact ✎  Tasks
-```
+![The row in the desktop app: context at 61%, the 5-hour limit at 6% with 1h 47m to its reset, the 7-day limit at 10% with 4 days left, the cache warm for 1h, then the Master prompt, ★, Compact, ✎ and Tasks buttons](assets/row.png)
 
 ## Install
 
@@ -20,10 +18,10 @@ Tested with Claude Code 2.1.352, 2.1.356 and 2.1.358. Earlier versions haven't b
 
 | Figure | Meaning | Yellow | Red |
 |---|---|---|---|
-| `9% context` | How far the conversation is toward automatic compaction | from 50% | from 90% (80% with auto-compaction off) |
-| `5% 2h 15m` | Share of the 5-hour limit used, and the time until it resets | from 50% | from 80% |
-| `81% 6d` | The same for the 7-day limit | from 50% | from 80% |
-| `warm 53m cache` | Time until the prompt cache expires; then it reads `cold`, and your next message sends the whole conversation uncached | last fifth | – |
+| `61% context` | How far the conversation is toward automatic compaction | from 50% | from 90% (80% with auto-compaction off) |
+| `6% 1h 47m` | Share of the 5-hour limit used, and the time until it resets | from 50% | from 80% |
+| `10% 4d` | The same for the 7-day limit | from 50% | from 80% |
+| `warm 1h cache` | Time until the prompt cache expires; then it reads `cold`, and your next message sends the whole conversation uncached | last fifth | – |
 
 The limits show only with a Claude subscription. `/context-rings` shows or hides the row, and the choice holds for later sessions.
 
