@@ -55,6 +55,10 @@ The limits show only with a Claude subscription. `/context-rings` shows or hides
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
+## Credits
+
+The Master prompt button was inspired by [master-prompt-mod](https://github.com/ydarwish1/master-prompt-mod) by Yusif Darwish (MIT).
+
 ## License
 
 [MIT](LICENSE)
