@@ -4,7 +4,7 @@ Notable changes to context-rings. Versions follow [Semantic Versioning](https://
 
 ## Unreleased
 
-- Undo now also works when the app doesn't confirm that it put the rewrite in the prompt box, when the box drops invisible characters from it, and after a message that was refused.
+- Undo now also works when the app doesn't confirm that it put the rewrite in the prompt box, when the box drops invisible characters from it, when both happen at once, and after a message that was refused.
 - A draft that is a single code block keeps its fence.
 - The evaluation of Master prompt can test ★, and shows each version first in half of the comparisons.
 

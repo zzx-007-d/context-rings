@@ -1112,6 +1112,16 @@ test('Undo works on a rewrite the box took without its invisible characters', as
   expect(toasts).toEqual([])
 })
 
+test('Undo works on a rewrite that lands unconfirmed and without its invisible characters', async ($, on) => {
+  const kit = masterKit(on, { draft: 'fix it', isUnanswered: true, reply: { isAnswered: true, text: 'Stron\u200bger', usage: {} } })
+  const { ui, toasts } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'master' })
+  expect(await label(ui)).toBe('Undo')
+  await ui.press({ key: 'master' })
+  expect(kit.filled).toEqual(['Stron\u200bger', 'fix it'])
+  expect(toasts).toEqual([])
+})
+
 test('Undo leaves an edited rewrite alone', async ($, on) => {
   const kit = masterKit(on, { draft: 'fix it' })
   const { ui, toasts } = await mountWith($, on, 'desktop')
