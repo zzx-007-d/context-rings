@@ -41,10 +41,10 @@ let lastAppAnswer = Number.NEGATIVE_INFINITY
 // read about once a minute.
 const APP_READ_GAP_MS = 20_000
 let lastAppRead = Number.NEGATIVE_INFINITY
-// Moves the cache countdown on each time its figure changes.
-let cacheTimer: Timer | undefined
-// Moves the limits' time to reset on each time one of them changes.
-let limitTimer: Timer | undefined
+// Moves the cache countdown and the limits' time to reset on each time one of
+// them changes.
+let nowTimer: Timer | undefined
+let latestArming = 0
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -75,25 +75,29 @@ const toMs = (iso: string | undefined) => {
   return Number.isFinite(ms) ? ms : null
 }
 
-// Moves the limits' time to reset on at the moment one of them changes, as
-// armCacheTimer does for the cache: the next whole minute before any reset,
-// or the reset itself, where the label comes back.
-// The clock is read before the old timer is cancelled: with nothing awaited
-// between cancelling and arming, two calls at once can't both arm one.
-async function armLimitTimer($: EngineInterface, held: readonly Limit[]) {
+// Moves `now` on at the moment a figure counted from it changes: each whole
+// minute before the cache's end or a limit's reset, and the end itself. A clock
+// of its own would be up to a minute late, showing "warm 1m" on a cache already
+// gone cold.
+// Called after the figures are stored. Of two calls at once only the later one
+// arms the timer, as it has read them all.
+async function armNowTimer($: EngineInterface) {
+  const arming = ++latestArming
+  const ends = [(await read($, cache))?.expiresAt, ...(await read($, limits)).map(l => l.resetsAt)]
   const time = await $.clock.now()
-  limitTimer?.cancel()
-  limitTimer = undefined
-  // A figure kept from before the reset time was read has none.
-  const waits = held
-    .map(l => (l.resetsAt ?? time) - time)
+  if (arming !== latestArming) return
+  nowTimer?.cancel()
+  nowTimer = undefined
+  // An end that isn't known has nothing to wait for.
+  const waits = ends
+    .map(end => (end ?? time) - time)
     .filter(left => left > 0)
     .map(left => left % 60_000 || 60_000)
   if (waits.length === 0) return
-  limitTimer = $.clock.after(Math.min(...waits), () => {
+  nowTimer = $.clock.after(Math.min(...waits), () => {
     void (async () => {
       await setNow($)
-      await armLimitTimer($, await read($, limits))
+      await armNowTimer($)
     })()
   })
 }
@@ -102,31 +106,11 @@ async function putLimits($: EngineInterface, next: Limit[]) {
   if (same(await read($, limits), next)) return
   await setNow($)
   await update($, limits, () => next)
-  await armLimitTimer($, next)
+  await armNowTimer($)
 }
 
 async function setLimits($: EngineInterface, windows: readonly SessionRateLimit[]) {
   await putLimits($, windows.map(w => ({ kind: w.kind, percent: w.percentUsed, resetsAt: toMs(w.resetsAt) })))
-}
-
-// Moves the countdown on at the moment its figure changes: each whole minute
-// before the end, which is also where it turns yellow, and the end itself. A
-// clock of its own would be up to a minute late, showing "warm 1m" on a cache
-// already gone cold.
-// The clock is read first, as in armLimitTimer.
-async function armCacheTimer($: EngineInterface, held: Cache | null) {
-  const time = await $.clock.now()
-  cacheTimer?.cancel()
-  cacheTimer = undefined
-  if (held === null || held.expiresAt === null) return
-  const left = held.expiresAt - time
-  if (left <= 0) return
-  cacheTimer = $.clock.after(left % 60_000 || 60_000, () => {
-    void (async () => {
-      await setNow($)
-      await armCacheTimer($, await read($, cache))
-    })()
-  })
 }
 
 // No promptCache (before the first answer, after /clear) leaves no figure.
@@ -135,7 +119,7 @@ async function setCache($: EngineInterface, p: SessionPromptCache | undefined) {
   if (same(await read($, cache), next)) return
   await setNow($)
   await update($, cache, () => next)
-  await armCacheTimer($, next)
+  await armNowTimer($)
 }
 
 // The windows of the app's usage card that the row shows: the 5-hour limit and
@@ -226,15 +210,19 @@ export function refreshNow($: EngineInterface) {
 // Once a minute the app's usage card is read again, as the limits move with
 // work done elsewhere too.
 // The context too: /model or a settings change moves the window and the
-// auto-compaction point between answers. Only the context, as the session's
-// own limits would undo a reset shown since its last answer.
+// auto-compaction point between answers. The session's own limits are taken
+// only when the card's have just been given up: at any other time they would
+// undo a reset shown since its last answer.
 async function tick($: EngineInterface) {
   if (!(await read($, isShown))) return
-  await readAppLimits($)
+  const wasApp = isAppLimits
+  const isGivenUp = !(await readAppLimits($)) && wasApp
   const reading = latestReading
   try {
     const usage = await $.session.usage({ breakdown: 'summary' })
-    if (reading === latestReading) await putContext($, usage.context.breakdown)
+    if (reading !== latestReading) return
+    await putContext($, usage.context.breakdown)
+    if (isGivenUp) await setLimits($, usage.rateLimits)
   } catch {
     // No reading this time; the row keeps the last one.
   }
@@ -243,8 +231,7 @@ async function tick($: EngineInterface) {
 // At the session's start. A reload keeps the figures but not the timers.
 export async function startUsage($: EngineInterface) {
   await setNow($)
-  await armCacheTimer($, await read($, cache))
-  await armLimitTimer($, await read($, limits))
+  await armNowTimer($)
   refreshNow($)
   $.clock.every(TICK_MS, () => void tick($))
 }

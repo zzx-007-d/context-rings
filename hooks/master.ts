@@ -46,6 +46,8 @@ const MASTER_MAX_TOKENS = 8192
 const CONTEXT_MESSAGES = 10
 const CONTEXT_MESSAGE_CHARS = 1_500
 const CONTEXT_CHARS = 10_000
+// How many rows are searched for them: each tool call takes two rows with no text.
+const CONTEXT_ROWS = 400
 
 // Long messages keep their start and end, where requests and conclusions usually are.
 // A cut through an emoji leaves half a character, which is dropped.
@@ -56,7 +58,7 @@ const clip = (text: string, max: number) =>
 // are none or they can't be read. Tool calls and their results are left out.
 async function recentConversation($: EngineInterface) {
   try {
-    const rows = await $.session.messages({ last: CONTEXT_MESSAGES * 4 })
+    const rows = await $.session.messages({ last: CONTEXT_ROWS })
     if ('deny' in rows) return ''
     const picked: string[] = []
     let used = 0
@@ -103,6 +105,9 @@ const unfence = (text: string) => {
 
 // Text sent between the tags below can't close them early.
 const untag = (text: string) => text.replace(/<\/(message|conversation|draft)>/gi, '</ $1>')
+// Puts right the tags the model copied from the draft as it was sent; where
+// the draft had none to change, a space in one is the person's own.
+const retag = (text: string, draft: string) => (untag(draft) === draft ? text : text.replace(/<\/ (message|conversation|draft)>/gi, '</$1>'))
 
 const WHY_NOT: Record<string, string> = {
   'api-error': 'the model returned an error',
@@ -127,6 +132,11 @@ async function rewriteDraft($: EngineInterface, given?: string, isAmbitious = fa
   try {
     await setMaster($, 'working')
     const before = (await $.prompt.read()).text
+    // /master leaves the box empty: anything in it is the person's own, and stays.
+    if (given !== undefined && before.trim() !== '') {
+      if (owns()) $.ui.toast('The prompt box already holds other text, so the rewrite was not started.')
+      return
+    }
     const draft = given ?? before
     if (draft.trim() === '') {
       if (owns()) $.ui.toast('Write a draft in the prompt box first.')
@@ -146,7 +156,7 @@ async function rewriteDraft($: EngineInterface, given?: string, isAmbitious = fa
       { signal: stop.signal },
     )
     if (!owns()) return
-    const text = r.isAnswered ? unfence(r.text) : ''
+    const text = r.isAnswered ? retag(unfence(r.text), draft) : ''
     // A reply that used all its tokens was cut short; in the box it would cost the draft its end.
     const isCut = r.isAnswered && r.usage.output_tokens >= MASTER_MAX_TOKENS
     if (!r.isAnswered || text === '' || isCut) {

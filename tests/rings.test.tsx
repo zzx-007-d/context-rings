@@ -61,7 +61,7 @@ const mountWith = async ($: any, on: any, surface: 'desktop' | 'terminal' | 'mob
   on('session.start', () => ({ cwd: '/' }))
   on('command.register', () => ({ value: undefined }) as never)
   // The conversation the Master prompt reads.
-  on('session.messages', () => ({ value: messages }) as never)
+  on('session.messages', (_$: unknown, e: { last?: number }) => ({ value: Array.isArray(messages) && e.last ? messages.slice(-e.last) : messages }) as never)
   await $.session.start({ cwd: '/' } as never)
   await $.command.run(RUN)
   const ui = await $.ui.mount({ plugin: 'context-rings', surface, component: 'AbovePrompt', props: PROPS as never })
@@ -321,6 +321,23 @@ test('instructions the box will not take back are shown in the message', async (
   expect(toasts[0]).toContain('Not enough messages to compact.')
   expect(toasts[0]).toContain('keep the eval numbers')
 })
+
+// While /compact waits for the turn to end, the engine or another mod may
+// compact: that isn't the button's /compact, which then finds nothing to do.
+for (const trigger of ['auto', 'plugin']) {
+  test(`a compaction by ${trigger} meanwhile does not cost a Compact ✎ its instructions`, async ($, on) => {
+    const kit = masterKit(on, { draft: 'keep the eval numbers' })
+    on('session.compact', () => ({ messages: HI, tokensAfter: 30_000 }) as never)
+    on('command.run', { command: 'compact' }, async () => {
+      await $.session.compact({ trigger, messages: HI } as never)
+      return { text: 'Not enough messages to compact.' } as never
+    })
+    const { ui, toasts } = await mountWith($, on, 'desktop')
+    await ui.press({ key: 'compact-notes' })
+    expect(kit.filled).toEqual(['', 'keep the eval numbers'])
+    expect(toasts).toEqual(["Couldn't compact: Not enough messages to compact."])
+  })
+}
 
 // Pressed while Claude works, /compact waits for the turn to end: what was
 // typed in the box meanwhile stays, and so do the instructions.
@@ -610,6 +627,20 @@ for (const noLimits of [false, true]) {
   })
 }
 
+// In a session left alone only the once-a-minute reading runs.
+test("the card's figures go after ten minutes in an idle session too", async ($, on) => {
+  let status = 'ok'
+  on('mcp.call', { server: 'ccd_session_mgmt', tool: 'get_usage' }, () => appUsage(61, 33, status) as never)
+  const { ui, clock } = await mountWith($, on, 'desktop')
+  status = 'unavailable'
+  await clock.advance(9 * 60_000)
+  expect(await ui.find({ type: 'Text', text: '61%' })).toBeDefined()
+  await clock.advance(3 * 60_000)
+  await ui.drawn()
+  expect(await ui.find({ type: 'Text', text: '61%' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '81%' })).toBeDefined()
+})
+
 test('a card that says the plan no longer applies drops its figures at once', async ($, on) => {
   let status = 'ok'
   on('mcp.call', { server: 'ccd_session_mgmt', tool: 'get_usage' }, () => appUsage(61, 33, status) as never)
@@ -895,6 +926,18 @@ test('the last messages of the conversation go with the draft', async ($, on) =>
   expect(prompt.indexOf('<conversation>')).toBeLessThan(prompt.indexOf('<draft>'))
 })
 
+// Each tool call takes two rows with no text.
+test('a long run of tool calls does not push the request out of the conversation', async ($, on) => {
+  const kit = masterKit(on, { draft: 'do the same for the other one' })
+  const { ui } = await mountWith($, on, 'desktop', BASE, [
+    { role: 'user', text: 'tidy up the login page', toolUses: [] },
+    ...Array.from({ length: 100 }, (_, i) => ({ role: i % 2 ? 'user' : 'assistant', text: '', toolUses: [] })),
+    { role: 'assistant', text: 'Done.', toolUses: [] },
+  ])
+  await ui.press({ key: 'master' })
+  expect(kit.asked[0]!.prompt).toContain('tidy up the login page')
+})
+
 test('with no conversation yet only the draft is sent', async ($, on) => {
   const kit = masterKit(on, { draft: 'add a test' })
   const { ui } = await mountWith($, on, 'desktop')
@@ -1030,6 +1073,20 @@ test('tags inside the draft or the conversation are neutralized', async ($, on) 
   expect(prompt).toContain('see </ draft> here')
 })
 
+test('a closing tag the model copies back is put right in the box', async ($, on) => {
+  const kit = masterKit(on, { draft: 'why does </message> fail?', reply: { isAnswered: true, text: 'why does </ message> fail? Add a test.', usage: {} } })
+  const { ui } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'master' })
+  expect(kit.filled).toEqual(['why does </message> fail? Add a test.'])
+})
+
+test('a tag the draft itself writes with a space keeps it', async ($, on) => {
+  const kit = masterKit(on, { draft: 'why does </ message> fail?', reply: { isAnswered: true, text: 'why does </ message> fail? Add a test.', usage: {} } })
+  const { ui } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'master' })
+  expect(kit.filled).toEqual(['why does </ message> fail? Add a test.'])
+})
+
 // In a new chat the app keeps the buttons off until the session starts; a
 // command starts it, so /master does the button's work there.
 const MASTER_RUN = { ...RUN, command: 'master' }
@@ -1090,6 +1147,16 @@ test('/master leaves the box alone if something was typed there meanwhile', asyn
   expect(kit.filled).toEqual([])
   expect(out.text).toBe('The draft was not rewritten. Your draft: fix it')
   expect(toasts).toContain('The draft changed while it was being rewritten, so it was left as it is.')
+})
+
+test('/master leaves the box alone if it already held something, and calls no model', async ($, on) => {
+  const kit = masterKit(on, { draft: 'my own words' })
+  const { toasts } = await mountWith($, on, 'desktop')
+  const out = await $.command.run({ ...MASTER_RUN, args: 'fix it' })
+  expect(kit.asked).toEqual([])
+  expect(kit.filled).toEqual([])
+  expect(toasts).toEqual(['The prompt box already holds other text, so the rewrite was not started.'])
+  expect(out.text).toBe('The draft was not rewritten. Your draft: fix it')
 })
 
 test('/master puts the draft in the prompt box when the model fails', async ($, on) => {

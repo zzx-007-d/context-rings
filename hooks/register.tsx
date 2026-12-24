@@ -110,7 +110,8 @@ export const register: Register = on => {
     // A precompute only prepares the next compaction, and a skipped one leaves
     // the conversation as it was: neither changes the count.
     if (e.agentId === undefined && e.trigger !== 'precompute' && result.messages !== undefined) {
-      noteCompacted()
+      // One by the engine or another mod says nothing about a /compact still waiting.
+      if (e.trigger === 'manual') noteCompacted()
       refreshAfterCompact($)
     }
     return result

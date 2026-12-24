@@ -2,3 +2,5 @@
 .claude-plugin/types/
 # Drafts taken from saved conversations and test outputs: private
 eval/data/
+# Personal notes, kept on the maintainer's computer only
+docs/

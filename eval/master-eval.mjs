@@ -44,6 +44,7 @@ const systemOf = arm => (arm.rev ? systemIn(execFileSync('git', ['show', `${arm.
 const COPIED = [
   "(text.length <= max ? text : `${text.slice(0, max / 2)}\\n[…]\\n${text.slice(-max / 2)}`).replace(/\\p{Surrogate}/gu, '')",
   "text.replace(/<\\/(message|conversation|draft)>/gi, '</ $1>')",
+  "untag(draft) === draft ? text : text.replace(/<\\/ (message|conversation|draft)>/gi, '</$1>')",
   '/^```[^\\n]*\\n([\\s\\S]*?)\\n```$/.exec(t)',
   'const entry = `<message role="${row.role}">\\n${untag(clip(text, CONTEXT_MESSAGE_CHARS))}\\n</message>`',
   'if (used + entry.length > CONTEXT_CHARS) break',
@@ -56,6 +57,7 @@ const num = name => Number(new RegExp(`const ${name} = ([\\d_]+)`).exec(source)[
 const CONTEXT_MESSAGES = num('CONTEXT_MESSAGES'), CONTEXT_MESSAGE_CHARS = num('CONTEXT_MESSAGE_CHARS'), CONTEXT_CHARS = num('CONTEXT_CHARS')
 const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max / 2)}\n[…]\n${text.slice(-max / 2)}`).replace(/\p{Surrogate}/gu, '')
 const untag = text => text.replace(/<\/(message|conversation|draft)>/gi, '</ $1>')
+const retag = (text, draft) => untag(draft) === draft ? text : text.replace(/<\/ (message|conversation|draft)>/gi, '</$1>')
 const unfence = text => {
   const t = text.trim()
   const m = /^```[^\n]*\n([\s\S]*?)\n```$/.exec(t)
@@ -101,11 +103,11 @@ const runBatch = (name, batch) =>
   partsOf(batch.jobs).flatMap((jobs, i) => runPart(i === 0 ? name : `${name}-${i + 1}`, { ...batch, jobs }))
 const runPart = (name, batch) => {
   const jobsPath = join(runDir, `${name}-jobs.json`), outPath = join(runDir, `${name}-out.json`)
-  writeFileSync(jobsPath, JSON.stringify(batch))
+  writeFileSync(jobsPath, JSON.stringify({ ...batch, outPath: resolve(outPath) }))
   // A failed run must not leave the last run's answers to be read as its own.
   rmSync(outPath, { force: true })
   const t0 = Date.now()
-  const r = spawnSync('claude', ['-p', '--plugin-dir', resolve(here, 'mod'), `/master-eval ${resolve(jobsPath)} ${resolve(outPath)}`],
+  const r = spawnSync('claude', ['-p', '--plugin-dir', resolve(here, 'mod'), `/master-eval ${resolve(jobsPath)}`],
     { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' }, maxBuffer: 1 << 26 })
   console.log(`${name}: ${(r.stdout || r.stderr || String(r.error)).trim().split('\n').pop()} (${Math.round((Date.now() - t0) / 1000)} s)`)
   if (r.status !== 0 || !existsSync(outPath)) throw new Error(`${name}: no output (exit ${r.status}); claude said: ${r.stdout ?? ''}${r.stderr ?? r.error}`)
@@ -124,9 +126,10 @@ const rewrite = () => {
   const rnd = seeded(7)
   for (let i = jobs.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [jobs[i], jobs[j]] = [jobs[j], jobs[i]] }
   const out = runBatch('rewrite', { system: MASTER_SYSTEM, model: MODEL, maxTokens: MAX_TOKENS, timeoutMs: 120_000, concurrency: config.concurrency, jobs })
+  const draftText = Object.fromEntries(drafts.map(d => [d.id, d.draft]))
   const rows = out.map(o => {
     const [draft, arm, rep] = o.key.split('|')
-    return { draft, arm, rep: Number(rep), ms: o.ms, outputTokens: o.outputTokens, error: o.error, text: o.text === undefined ? undefined : unfence(o.text) }
+    return { draft, arm, rep: Number(rep), ms: o.ms, outputTokens: o.outputTokens, error: o.error, text: o.text === undefined ? undefined : retag(unfence(o.text), draftText[draft]) }
   })
   writeJson('rewrites.json', {
     at: new Date().toISOString(), model: MODEL, maxTokens: MAX_TOKENS,

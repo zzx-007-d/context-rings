@@ -59,7 +59,7 @@ Your draft is safe:
 - If you keep typing during the rewrite, or the rewrite would be cut short, the draft stays as it is.
 - If the model can't answer, a message says why.
 
-`/master <draft>` does the same from the command line, and it also works in a new chat before the first message. If there's no rewrite, your draft goes in the prompt box, or in the command's answer when the box can't take it.
+`/master <draft>` does the same from the command line, and it also works in a new chat before the first message. If there's no rewrite, your draft goes in the prompt box, or in the command's answer when the box can't take it. Text already in the prompt box stays there: the rewrite doesn't start, and a message says why.
 
 ## Compact
 

@@ -7,7 +7,7 @@ import { errorText } from './util'
 // A /compact one of the buttons ran hasn't ended yet.
 const isCompacting = atom({ plugin: 'context-rings', key: 'isCompacting' } as const, false)
 
-// Set when the conversation is really compacted, so a /compact the buttons ran
+// Set when a /compact really compacts the conversation, so a /compact the buttons ran
 // can tell whether it did anything.
 let isCompacted = false
 

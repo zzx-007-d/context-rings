@@ -1,12 +1,12 @@
 import type { Register } from 'claude-code'
 
-// /master-eval <jobs.json> <out.json>
+// /master-eval <jobs.json>
 // Sends each job through $.model.complete, the call the Master prompt button
-// makes, and writes what came back. The jobs file is built by
+// makes, and writes what came back to the file the batch names. The jobs file is built by
 // eval/master-eval.mjs: rewrites, or grading, where a job names its own model
 // and system.
 type Job = { key: string; prompt: string; effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max'; thinking: boolean; model?: string; system?: string; maxTokens?: number }
-type Batch = { system: string; model: string; maxTokens: number; timeoutMs: number; concurrency: number; jobs: Job[] }
+type Batch = { outPath: string; system: string; model: string; maxTokens: number; timeoutMs: number; concurrency: number; jobs: Job[] }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -14,15 +14,16 @@ export const register: Register = on => {
     await $.command.register({
       name: 'master-eval',
       description: 'Run a batch of Master prompt rewrites from a jobs file',
-      argumentHint: '<jobs.json> <out.json>',
+      argumentHint: '<jobs.json>',
       immediate: true,
     })
     return result
   })
 
   on('command.run', { command: 'master-eval' }, async ($, e) => {
-    const [jobsPath, outPath] = e.args.trim().split(/\s+/)
-    if (!jobsPath || !outPath) return { text: 'Usage: /master-eval <jobs.json> <out.json>', isTextDisplayOnly: true }
+    // The whole argument is one path, which may hold spaces.
+    const jobsPath = e.args.trim()
+    if (!jobsPath) return { text: 'Usage: /master-eval <jobs.json>', isTextDisplayOnly: true }
     const batch = JSON.parse(await $.fs.read(jobsPath)) as Batch
     const results: unknown[] = []
     let next = 0
@@ -52,8 +53,8 @@ export const register: Register = on => {
       }
     }
     await Promise.all(Array.from({ length: batch.concurrency }, worker))
-    await $.fs.write(outPath, JSON.stringify(results, null, 2))
+    await $.fs.write(batch.outPath, JSON.stringify(results, null, 2))
     const failed = results.filter(r => 'error' in (r as object)).length
-    return { text: `${results.length - failed} answered, ${failed} failed, written to ${outPath}`, isTextDisplayOnly: true }
+    return { text: `${results.length - failed} answered, ${failed} failed, written to ${batch.outPath}`, isTextDisplayOnly: true }
   })
 }
