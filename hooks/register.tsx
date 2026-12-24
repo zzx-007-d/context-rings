@@ -85,7 +85,8 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     const result = await next(e)
-    await endUndoOnSend($, e.text)
+    // A refused message wasn't sent: the draft can still be put back.
+    if (result.drop === undefined) await endUndoOnSend($, e.text)
     return result
   })
 

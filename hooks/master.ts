@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Timer } from 'claude-code'
 
 import type { Master } from '../types'
-import { errorText } from './util'
+import { errorText, fillBox } from './util'
 
 const master = atom({ plugin: 'context-rings', key: 'master' } as const, 'idle' as Master)
 
@@ -83,7 +83,7 @@ const UNDO_MS = 120_000
 // second press (a double click, or Stop) always finds it, and each rewrite
 // checks it still owns the button before touching it or the box.
 let masterStop: AbortController | undefined
-// The draft as it was before the rewrite, and the rewrite as it went in, for Undo.
+// The draft as it was before the rewrite, and the rewrite as the box holds it, for Undo.
 let masterDraft = ''
 let masterRewrite = ''
 let undoTimer: Timer | undefined
@@ -96,10 +96,11 @@ export async function setMaster($: EngineInterface, value: Master) {
 
 // The model may still wrap its whole answer in one code fence; the box gets
 // the text inside. Anything else is left as it is, so code that belongs to the
-// prompt (an error copied from the draft, say) is never cut.
-const unfence = (text: string) => {
+// prompt (an error copied from the draft, say) is never cut; nor is a fence the
+// draft itself opens with.
+const unfence = (text: string, draft: string) => {
   const t = text.trim()
-  const m = /^```[^\n]*\n([\s\S]*?)\n```$/.exec(t)
+  const m = draft.trim().startsWith('```') ? null : /^```[^\n]*\n([\s\S]*?)\n```$/.exec(t)
   return m && !m[1]!.includes('```') ? m[1]!.trim() : t
 }
 
@@ -156,7 +157,7 @@ async function rewriteDraft($: EngineInterface, given?: string, isAmbitious = fa
       { signal: stop.signal },
     )
     if (!owns()) return
-    const text = r.isAnswered ? retag(unfence(r.text), draft) : ''
+    const text = r.isAnswered ? retag(unfence(r.text, draft), draft) : ''
     // A reply that used all its tokens was cut short; in the box it would cost the draft its end.
     const isCut = r.isAnswered && r.usage.output_tokens >= MASTER_MAX_TOKENS
     if (!r.isAnswered || text === '' || isCut) {
@@ -175,8 +176,8 @@ async function rewriteDraft($: EngineInterface, given?: string, isAmbitious = fa
       $.ui.toast('The draft changed while it was being rewritten, so it was left as it is.')
       return
     }
-    const filled = await $.prompt.fill({ text, mode: 'replace' })
-    if (!filled.isFilled) {
+    const filled = await fillBox($, text)
+    if (filled === undefined) {
       $.ui.toast("Couldn't put the rewrite in the prompt box.")
       return
     }
@@ -186,7 +187,7 @@ async function rewriteDraft($: EngineInterface, given?: string, isAmbitious = fa
       return
     }
     masterDraft = draft
-    masterRewrite = text
+    masterRewrite = filled
     masterStop = undefined
     await setMaster($, 'undo')
     undoTimer = $.clock.after(UNDO_MS, () => {
@@ -210,8 +211,7 @@ async function undoRewrite($: EngineInterface) {
     $.ui.toast('The rewrite was edited, so Undo left it as it is.')
     return
   }
-  const filled = await $.prompt.fill({ text: masterDraft, mode: 'replace' })
-  if (!filled.isFilled) {
+  if ((await fillBox($, masterDraft)) === undefined) {
     // Undo stays, to be pressed again: the draft is nowhere else.
     await setMaster($, 'undo')
     $.ui.toast("Couldn't put the draft back in the prompt box.")
@@ -241,7 +241,7 @@ async function giveBack($: EngineInterface, draft: string) {
   try {
     const box = (await $.prompt.read()).text
     if (box.trim() === draft) return ''
-    if (box === '' && (await $.prompt.fill({ text: draft, mode: 'replace' })).isFilled) return ' Your draft is in the prompt box.'
+    if (box === '' && (await fillBox($, draft)) !== undefined) return ' Your draft is in the prompt box.'
   } catch {
     // No box to put it in.
   }

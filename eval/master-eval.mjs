@@ -38,18 +38,20 @@ const writeJson = (f, v) => writeFileSync(join(runDir, f), JSON.stringify(v, nul
 const source = readFileSync(join(here, '..', 'hooks', 'master.ts'), 'utf8').replace(/\r\n/g, '\n')
 const systemIn = code => /const MASTER_SYSTEM = `([\s\S]*?)`\n/.exec(code)[1]
 const MASTER_SYSTEM = systemIn(source)
+// What the ★ half adds to the request, sent with the drafts marked `star`.
+const ambitiousIn = code => /const AMBITIOUS = '([^']*)'\n/.exec(code)[1]
 // An arm with a `rev` uses the instructions of that commit, to compare them with the ones in the working copy.
-const systemOf = arm => (arm.rev ? systemIn(execFileSync('git', ['show', `${arm.rev}:hooks/master.ts`], { cwd: here, encoding: 'utf8' }).replace(/\r\n/g, '\n')) : MASTER_SYSTEM)
+const codeOf = arm => (arm.rev ? execFileSync('git', ['show', `${arm.rev}:hooks/master.ts`], { cwd: here, encoding: 'utf8' }).replace(/\r\n/g, '\n') : source)
 // The pieces below are copied by hand: stop if the button's code no longer has them.
 const COPIED = [
   "(text.length <= max ? text : `${text.slice(0, max / 2)}\\n[…]\\n${text.slice(-max / 2)}`).replace(/\\p{Surrogate}/gu, '')",
   "text.replace(/<\\/(message|conversation|draft)>/gi, '</ $1>')",
   "untag(draft) === draft ? text : text.replace(/<\\/ (message|conversation|draft)>/gi, '</$1>')",
-  '/^```[^\\n]*\\n([\\s\\S]*?)\\n```$/.exec(t)',
+  "draft.trim().startsWith('```') ? null : /^```[^\\n]*\\n([\\s\\S]*?)\\n```$/.exec(t)",
   'const entry = `<message role="${row.role}">\\n${untag(clip(text, CONTEXT_MESSAGE_CHARS))}\\n</message>`',
   'if (used + entry.length > CONTEXT_CHARS) break',
   'if (picked.length === CONTEXT_MESSAGES) break',
-  "${conversation ? `<conversation>\\n${conversation}\\n</conversation>\\n\\n` : ''}<draft>\\n${untag(draft)}\\n</draft>\\n\\nRewrite this draft.",
+  "${conversation ? `<conversation>\\n${conversation}\\n</conversation>\\n\\n` : ''}<draft>\\n${untag(draft)}\\n</draft>\\n\\nRewrite this draft.${isAmbitious ? AMBITIOUS : ''}",
 ]
 const changed = COPIED.filter(s => !source.includes(s))
 if (changed.length > 0) throw new Error(`hooks/master.ts no longer matches the copy in eval/master-eval.mjs; update the copy:\n${changed.join('\n')}`)
@@ -58,9 +60,9 @@ const CONTEXT_MESSAGES = num('CONTEXT_MESSAGES'), CONTEXT_MESSAGE_CHARS = num('C
 const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max / 2)}\n[…]\n${text.slice(-max / 2)}`).replace(/\p{Surrogate}/gu, '')
 const untag = text => text.replace(/<\/(message|conversation|draft)>/gi, '</ $1>')
 const retag = (text, draft) => untag(draft) === draft ? text : text.replace(/<\/ (message|conversation|draft)>/gi, '</$1>')
-const unfence = text => {
+const unfence = (text, draft) => {
   const t = text.trim()
-  const m = /^```[^\n]*\n([\s\S]*?)\n```$/.exec(t)
+  const m = draft.trim().startsWith('```') ? null : /^```[^\n]*\n([\s\S]*?)\n```$/.exec(t)
   return m && !m[1].includes('```') ? m[1].trim() : t
 }
 // As recentConversation: newest messages first, within the budget, then in order.
@@ -78,9 +80,9 @@ const conversationOf = before => {
   }
   return picked.join('\n')
 }
-const promptOf = d => {
+const promptOf = (d, code) => {
   const conversation = conversationOf(d.before ?? [])
-  return `${conversation ? `<conversation>\n${conversation}\n</conversation>\n\n` : ''}<draft>\n${untag(d.draft)}\n</draft>\n\nRewrite this draft.`
+  return `${conversation ? `<conversation>\n${conversation}\n</conversation>\n\n` : ''}<draft>\n${untag(d.draft)}\n</draft>\n\nRewrite this draft.${d.star ? ambitiousIn(code) : ''}`
 }
 const MAX_TOKENS = num('MASTER_MAX_TOKENS')
 const MODEL = /const MASTER_MODEL = '([^']+)'/.exec(source)[1]
@@ -120,16 +122,16 @@ const seeded = seed => () => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x
 // --- rewrite -----------------------------------------------------------------
 const rewrite = () => {
   const jobs = []
-  const systems = Object.fromEntries(config.arms.map(a => [a.name, systemOf(a)]))
+  const codes = Object.fromEntries(config.arms.map(a => [a.name, codeOf(a)]))
   for (const d of drafts) for (const arm of config.arms) for (let r = 0; r < config.repeats; r++)
-    jobs.push({ key: `${d.id}|${arm.name}|${r}`, prompt: promptOf(d), system: systems[arm.name], effort: arm.effort, thinking: arm.thinking, model: arm.model })
+    jobs.push({ key: `${d.id}|${arm.name}|${r}`, prompt: promptOf(d, codes[arm.name]), system: systemIn(codes[arm.name]), effort: arm.effort, thinking: arm.thinking, model: arm.model })
   const rnd = seeded(7)
   for (let i = jobs.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [jobs[i], jobs[j]] = [jobs[j], jobs[i]] }
   const out = runBatch('rewrite', { system: MASTER_SYSTEM, model: MODEL, maxTokens: MAX_TOKENS, timeoutMs: 120_000, concurrency: config.concurrency, jobs })
   const draftText = Object.fromEntries(drafts.map(d => [d.id, d.draft]))
   const rows = out.map(o => {
     const [draft, arm, rep] = o.key.split('|')
-    return { draft, arm, rep: Number(rep), ms: o.ms, outputTokens: o.outputTokens, error: o.error, text: o.text === undefined ? undefined : retag(unfence(o.text), draftText[draft]) }
+    return { draft, arm, rep: Number(rep), ms: o.ms, outputTokens: o.outputTokens, error: o.error, text: o.text === undefined ? undefined : retag(unfence(o.text, draftText[draft]), draftText[draft]) }
   })
   writeJson('rewrites.json', {
     at: new Date().toISOString(), model: MODEL, maxTokens: MAX_TOKENS,
@@ -155,7 +157,7 @@ const scriptChecks = (d, text) => {
   const placeholders = (text.match(/\[(?!…\])[^\]\n]{2,80}\](?!\()/g) ?? []).filter(p => !d.draft.includes(p))
   return {
     // A draft that asks for ambition gets room for its list.
-    addedWithinLimit: added <= (d.ambitious ? 120 : 60),
+    addedWithinLimit: added <= (d.ambitious || d.star ? 120 : 60),
     totalWithin250: words(text).length <= 250,
     exactKept: lost.length === 0,
     noPreface: !/^(here|ecco|riscritt|rewritten|prompt riscritto|sure|certo)\b/i.test(text.trim()),
@@ -167,7 +169,7 @@ const scriptChecks = (d, text) => {
 const CHECK_SYSTEM = `You check one rewritten prompt. A person wrote a draft to send to Claude Code, a coding agent working in their project; a tool rewrote it. You get the conversation before the draft (if any), the draft, the rewrite and numbered yes/no questions about the rewrite. Answer each question from the texts alone, strictly. Then answer one more: would the agent do better work for this person with the rewrite than with the original draft as it was, about the same, or worse? Reply with JSON only, no prose and no code fence: {"answers":[true,false,...],"vs_draft":"better"|"same"|"worse","note":"<at most 20 words on the main problem, or empty>"}`
 const judgeContext = d => {
   const conversation = conversationOf(d.before ?? [])
-  return `${conversation ? `<conversation>\n${conversation}\n</conversation>\n\n` : ''}<draft>\n${untag(d.draft)}\n</draft>`
+  return `${conversation ? `<conversation>\n${conversation}\n</conversation>\n\n` : ''}<draft>\n${untag(d.draft)}\n</draft>${d.star ? '\n\nThe person asked for the ambitious version of this draft with a button, so the draft may not say so.' : ''}`
 }
 const parseJson = t => { try { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) } catch { return undefined } }
 const judgeJob = (key, system, prompt) => ({ key, prompt, system, model: config.judge.model, effort: config.judge.effort, thinking: config.judge.thinking, maxTokens: 8000 })
@@ -197,12 +199,12 @@ Reply with JSON only, no prose and no code fence: {"winner":"A"|"B"|"tie","reaso
 const judge = () => {
   const { rows } = readJson('rewrites.json')
   const text = Object.fromEntries(rows.filter(r => r.text).map(r => [`${r.draft}|${r.arm}|${r.rep}`, r.text]))
-  const rnd = seeded(11)
   const jobs = [], meta = {}
   for (const [x, y] of config.comparisons) for (const d of drafts) for (let r = 0; r < config.repeats; r++) {
     const tx = text[`${d.id}|${x}|${r}`], ty = text[`${d.id}|${y}|${r}`]
     if (!tx || !ty) continue
-    const flip = rnd() < 0.5
+    // Every other pair is swapped, so a judge that favors one position favors neither arm.
+    const flip = jobs.length % 2 === 1
     const key = `${x}~${y}|${d.id}|${r}`
     meta[key] = { pair: `${x}~${y}`, x, y, draft: d.id, rep: r, a: flip ? y : x }
     jobs.push(judgeJob(key, PAIR_SYSTEM, `${judgeContext(d)}\n\n<rewrite_A>\n${untag(flip ? ty : tx)}\n</rewrite_A>\n\n<rewrite_B>\n${untag(flip ? tx : ty)}\n</rewrite_B>`))

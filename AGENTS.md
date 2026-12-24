@@ -12,7 +12,7 @@ A Claude Code mod: a row of rings and buttons above the prompt. `README.md` is t
   - `compact.ts`: the Compact button (`COMPACT_INSTRUCTIONS`, `runCompact`).
   - `master.ts`: the Master prompt button (`MASTER_SYSTEM`, `recentConversation`, `rewriteDraft`, `undoRewrite`, `pressMaster`).
   - `desktop.ts`: calls to the desktop app's tools, and the Tasks button (`callApp`, `toggleTasks`).
-  - `util.ts`: `errorText`, shared by the other files.
+  - `util.ts`: `errorText` and `fillBox` (writes in the prompt box), shared by the other files.
 - `types/index.d.ts`: declares the mod's shared state.
 - `tests/rings.test.tsx`: all the tests. The test kit can't simulate `/clear`, so check that by hand.
 - `eval/`: measures the Master prompt rewrites by calling real models. `eval/mod/` is a separate helper mod that only the evaluation loads.

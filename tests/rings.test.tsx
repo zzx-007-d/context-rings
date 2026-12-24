@@ -155,6 +155,33 @@ test('the context follows a new window within a minute, with no answer', async (
   expect((await ui.find({ type: 'Text', text: '53%' }))?.props.color).toBe('warning')
 })
 
+// The reading taken at the session's start is let through first, or it would stand in for the one tested.
+test('the context is read again when a turn ends', async ($, on) => {
+  on('turn.complete', () => ({ text: 'ok' }) as never)
+  const u: Usage = { ...BASE }
+  const { ui, clock } = await mountWith($, on, 'desktop', () => u)
+  await clock.advance(0)
+  u.tokens = 200_000
+  await $.turn.complete({ answer: 'ok', turnId: 't', durationMs: 1, reason: 'answer', toolUses: [] } as never)
+  await clock.advance(0)
+  await ui.drawn()
+  expect(await ui.find({ type: 'Text', text: '50%' })).toBeDefined()
+})
+
+test('the context is read again during a turn, after each model request', async ($, on) => {
+  on('turn.step', async function* () {
+    return { turnId: 't', index: 0, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: null }
+  } as never)
+  const u: Usage = { ...BASE }
+  const { ui, clock } = await mountWith($, on, 'desktop', () => u)
+  await clock.advance(0)
+  u.tokens = 200_000
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'sonnet', messageCount: 1 } as never) as AsyncIterable<unknown>);
+  await clock.advance(2_000)
+  await ui.drawn()
+  expect(await ui.find({ type: 'Text', text: '50%' })).toBeDefined()
+})
+
 test('the cache counts down, turns yellow near the end and then reads cold', async ($, on) => {
   const { ui, clock } = await mountWith($, on, 'desktop', { ...BASE, cache: { expiresAt: NOW + 15 * 60_000, ttl: '1h' } })
   expect(await ui.find({ type: 'Text', text: 'warm 15m' })).toBeDefined()
@@ -303,6 +330,14 @@ test('a refused Compact ✎ puts the instructions back in the box', async ($, on
   await ui.press({ key: 'compact-notes' })
   expect(kit.filled).toEqual(['', 'keep the eval numbers'])
   expect(toasts).toHaveLength(1)
+})
+
+test('instructions that land back without a confirmation are not repeated in the message', async ($, on) => {
+  masterKit(on, { draft: 'keep the eval numbers', isUnanswered: true })
+  on('command.run', { command: 'compact' }, () => ({ text: 'Not enough messages to compact.' }) as never)
+  const { ui, toasts } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'compact-notes' })
+  expect(toasts).toEqual(["Couldn't compact: Not enough messages to compact."])
 })
 
 // The box can refuse the text (a dialog is open): the message then carries it.
@@ -751,8 +786,9 @@ for (const c of [{ stored: undefined, isShown: true }, { stored: false, isShown:
 }
 
 // The prompt box and the model, for the Master prompt button. `typed` changes the
-// box while the model works, as typing on would.
-const masterKit = (on: any, opts: { draft: string; reply?: object; typed?: string; hold?: boolean; fills?: boolean }) => {
+// box while the model works, as typing on would. With `isUnanswered` a text lands
+// in the box but nobody confirms it. The box drops zero-width spaces, as the real one does.
+const masterKit = (on: any, opts: { draft: string; reply?: object; typed?: string; hold?: boolean; fills?: boolean; isUnanswered?: boolean }) => {
   let box = opts.draft
   // With `hold`, each answer waits for release(), one at a time, as a model still writing would.
   const waiting: (() => void)[] = []
@@ -770,8 +806,8 @@ const masterKit = (on: any, opts: { draft: string; reply?: object; typed?: strin
   on('prompt.fill', (_$: unknown, e: { text: string }) => {
     if (opts.fills === false) return { isFilled: false } as never
     filled.push(e.text)
-    box = e.text
-    return { isFilled: true } as never
+    box = e.text.replace(/\u200b/g, '')
+    return (opts.isUnanswered ? { isFilled: false } : { isFilled: true }) as never
   })
   return { asked, filled, release, edit: (text: string) => { box = text } }
 }
@@ -837,6 +873,17 @@ test('Undo goes away as soon as the rewrite is sent, not when another message co
   expect(await label(ui)).toBe('Master prompt')
 })
 
+test('a rewrite whose sending is refused keeps Undo', async ($, on) => {
+  const kit = masterKit(on, { draft: 'add a test' })
+  on('prompt.submit', () => ({ drop: 'not now' }) as never)
+  const { ui } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'master' })
+  await $.prompt.submit({ text: 'Stronger draft 1', wait: false } as never)
+  expect(await label(ui)).toBe('Undo')
+  await ui.press({ key: 'master' })
+  expect(kit.filled).toEqual(['Stronger draft 1', 'add a test'])
+})
+
 // The rewrite goes over the draft, so one cut short would lose the draft's end.
 test('a rewrite cut short by its length limit leaves the draft', async ($, on) => {
   const kit = masterKit(on, {
@@ -868,6 +915,14 @@ test('a code fence around the answer is taken off', async ($, on) => {
   const { ui } = await mountWith($, on, 'desktop')
   await ui.press({ key: 'master' })
   expect(kit.filled).toEqual(['Stronger'])
+})
+
+test('a draft that is one code block keeps its fence', async ($, on) => {
+  const draft = '```\nTypeError: x is undefined\n```'
+  const kit = masterKit(on, { draft, reply: { isAnswered: true, text: draft, usage: {} } })
+  const { ui } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'master' })
+  expect(kit.filled).toEqual([draft])
 })
 
 test('a draft that comes back word for word says so and leaves no Undo', async ($, on) => {
@@ -1034,6 +1089,27 @@ test('a prompt box that refuses the rewrite says so', async ($, on) => {
   await ui.press({ key: 'master' })
   expect(toasts).toContain("Couldn't put the rewrite in the prompt box.")
   expect(await label(ui)).toBe('Master prompt')
+})
+
+// The app may write the text and never confirm it: the draft is gone from the box, so Undo must be there.
+test('a rewrite that lands without a confirmation can be undone', async ($, on) => {
+  const kit = masterKit(on, { draft: 'fix it', isUnanswered: true })
+  const { ui, toasts } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'master' })
+  expect(await label(ui)).toBe('Undo')
+  await ui.press({ key: 'master' })
+  expect(kit.filled).toEqual(['Stronger draft 1', 'fix it'])
+  expect(await label(ui)).toBe('Master prompt')
+  expect(toasts).toEqual([])
+})
+
+test('Undo works on a rewrite the box took without its invisible characters', async ($, on) => {
+  const kit = masterKit(on, { draft: 'fix it', reply: { isAnswered: true, text: 'Stron\u200bger', usage: {} } })
+  const { ui, toasts } = await mountWith($, on, 'desktop')
+  await ui.press({ key: 'master' })
+  await ui.press({ key: 'master' })
+  expect(kit.filled).toEqual(['Stron\u200bger', 'fix it'])
+  expect(toasts).toEqual([])
 })
 
 test('Undo leaves an edited rewrite alone', async ($, on) => {

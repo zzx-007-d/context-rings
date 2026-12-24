@@ -2,7 +2,7 @@
 import { atom, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import { errorText } from './util'
+import { errorText, fillBox } from './util'
 
 // A /compact one of the buttons ran hasn't ended yet.
 const isCompacting = atom({ plugin: 'context-rings', key: 'isCompacting' } as const, false)
@@ -73,7 +73,7 @@ async function runCompact($: EngineInterface, withInstructions: boolean) {
     // The box may never have let go of the instructions (a dialog open at the press).
     const isBack =
       meanwhile.trim() === typed ||
-      (await $.prompt.fill({ text: meanwhile ? `${typed}\n\n${meanwhile}` : typed, mode: 'replace' })).isFilled
+      (await fillBox($, meanwhile ? `${typed}\n\n${meanwhile}` : typed)) !== undefined
     if (!isBack) {
       // The message is then the only place left to copy them from, so it stays a minute.
       $.ui.toast(`Couldn't compact: ${why}\nYour instructions couldn't go back in the prompt box: ${typed}`, { timeoutMs: 60_000 })

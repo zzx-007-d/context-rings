@@ -10,13 +10,13 @@ The script reads the instructions, the model, `maxTokens` and the conversation l
 
 The script reads `eval/data/drafts.json`, which git ignores because it may hold private messages. The drafts used to develop the mod come from real conversations and aren't published, so your results won't match past ones exactly.
 
-To start from three invented examples, copy them there (PowerShell):
+To start from four invented examples, copy them there (PowerShell):
 
 ```powershell
 New-Item -ItemType Directory -Force eval/data; Copy-Item eval/drafts.example.json eval/data/drafts.json
 ```
 
-Three drafts show that everything works, but are too few to base a decision on. Each draft has:
+Four drafts show that everything works, but are too few to base a decision on. Each draft has:
 
 | Field | Meaning |
 |---|---|
@@ -26,6 +26,7 @@ Three drafts show that everything works, but are too few to base a decision on. 
 | `before` | The conversation before it, as `{ "role", "text" }` messages; may be empty |
 | `checks` | Yes/no questions about the rewrite, where "yes" is the good answer |
 | `ambitious` | `true` if the draft asks for ambition, which allows 120 added words instead of 60 |
+| `star` | `true` to send the draft as the ★ button does, asking for the ambitious version; also allows 120 words |
 
 To collect candidates from your own conversations, run `node eval/extract.mjs`. It reads those saved in `~/.claude/projects` and writes `eval/data/pool.json`, on your computer only. Choose drafts from there and write their checks by hand. Changing the drafts changes the test, so earlier runs can no longer be compared with new ones.
 
@@ -58,7 +59,7 @@ An arm with `"rev"` uses the instructions of that commit; without it, those of t
 - **Checks**:
   1. *A script, with no model*, checks that at most 60 words are added (120 for ambitious drafts) and that the rewrite has at most 250. It also checks that paths, code and quotes are kept, that there's no preamble, that there are at most two placeholders and that the language is the same (it tells only Italian and English apart).
   2. *The judge answers the draft's yes/no questions* and says whether the rewrite is better than the draft, the same or worse.
-  3. *The judge compares two rewrites of the same draft* and says with which one the agent would do what the person wanted. The A/B order is balanced.
+  3. *The judge compares two rewrites of the same draft* and says with which one the agent would do what the person wanted. The A/B order alternates, so each arm comes first in half of the pairs.
 - **Decision**: a costlier arm is adopted only if all of these hold:
   - it wins the comparisons with the low end of the 95% interval above 50%;
   - it fails no more yes/no questions and no more calls;
