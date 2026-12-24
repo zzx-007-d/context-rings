@@ -1,5 +1,5 @@
 // Parametric test of the Master prompt button. Rerun it whenever the system
-// prompt (MASTER_SYSTEM in hooks/register.tsx), the model or the call changes.
+// prompt (MASTER_SYSTEM in hooks/master.ts), the model or the call changes.
 //
 //   node eval/master-eval.mjs rewrite <run>   rewrites every draft with every arm
 //   node eval/master-eval.mjs check   <run>   script checks plus yes/no checks by the judge
@@ -8,7 +8,7 @@
 //   node eval/master-eval.mjs all     <run>   the four in order
 //
 // Arms, comparisons, repeats and the judge are in eval/config.json; the drafts in
-// eval/data/drafts.json (built once from saved conversations, see eval/README.md).
+// eval/data/drafts.json (your own, or a copy of eval/drafts.example.json, see eval/README.md).
 // Every model call goes through the eval mod (eval/mod), which makes the same
 // $.model.complete call as the button. Output goes to eval/data/runs/<run>/.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs'
@@ -27,17 +27,19 @@ const runDir = join(here, 'data', 'runs', runName)
 mkdirSync(runDir, { recursive: true })
 // EVAL_CONFIG names another config file and EVAL_ONLY a comma list of draft ids, for a small trial run.
 const config = JSON.parse(readFileSync(process.env.EVAL_CONFIG ?? join(here, 'config.json'), 'utf8'))
-const drafts = JSON.parse(readFileSync(join(here, 'data', 'drafts.json'), 'utf8'))
+const draftsPath = join(here, 'data', 'drafts.json')
+if (!existsSync(draftsPath)) throw new Error('No eval/data/drafts.json: copy eval/drafts.example.json there, or write your own (see eval/README.md).')
+const drafts = JSON.parse(readFileSync(draftsPath, 'utf8'))
   .filter(d => !process.env.EVAL_ONLY || process.env.EVAL_ONLY.split(',').includes(d.id))
 const readJson = f => JSON.parse(readFileSync(join(runDir, f), 'utf8'))
 const writeJson = (f, v) => writeFileSync(join(runDir, f), JSON.stringify(v, null, 1))
 
-// --- The button's own pieces, copied from hooks/register.tsx -----------------
-const source = readFileSync(join(here, '..', 'hooks', 'register.tsx'), 'utf8').replace(/\r\n/g, '\n')
+// --- The button's own pieces, copied from hooks/master.ts --------------------
+const source = readFileSync(join(here, '..', 'hooks', 'master.ts'), 'utf8').replace(/\r\n/g, '\n')
 const systemIn = code => /const MASTER_SYSTEM = `([\s\S]*?)`\n/.exec(code)[1]
 const MASTER_SYSTEM = systemIn(source)
 // An arm with a `rev` uses the instructions of that commit, to compare them with the ones in the working copy.
-const systemOf = arm => (arm.rev ? systemIn(execFileSync('git', ['show', `${arm.rev}:hooks/register.tsx`], { cwd: here, encoding: 'utf8' }).replace(/\r\n/g, '\n')) : MASTER_SYSTEM)
+const systemOf = arm => (arm.rev ? systemIn(execFileSync('git', ['show', `${arm.rev}:hooks/master.ts`], { cwd: here, encoding: 'utf8' }).replace(/\r\n/g, '\n')) : MASTER_SYSTEM)
 // The pieces below are copied by hand: stop if the button's code no longer has them.
 const COPIED = [
   "(text.length <= max ? text : `${text.slice(0, max / 2)}\\n[…]\\n${text.slice(-max / 2)}`).replace(/\\p{Surrogate}/gu, '')",
@@ -49,7 +51,7 @@ const COPIED = [
   "${conversation ? `<conversation>\\n${conversation}\\n</conversation>\\n\\n` : ''}<draft>\\n${untag(draft)}\\n</draft>\\n\\nRewrite this draft.",
 ]
 const changed = COPIED.filter(s => !source.includes(s))
-if (changed.length > 0) throw new Error(`hooks/register.tsx no longer matches the copy in eval/master-eval.mjs; update the copy:\n${changed.join('\n')}`)
+if (changed.length > 0) throw new Error(`hooks/master.ts no longer matches the copy in eval/master-eval.mjs; update the copy:\n${changed.join('\n')}`)
 const num = name => Number(new RegExp(`const ${name} = ([\\d_]+)`).exec(source)[1].replace(/_/g, ''))
 const CONTEXT_MESSAGES = num('CONTEXT_MESSAGES'), CONTEXT_MESSAGE_CHARS = num('CONTEXT_MESSAGE_CHARS'), CONTEXT_CHARS = num('CONTEXT_CHARS')
 const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max / 2)}\n[…]\n${text.slice(-max / 2)}`).replace(/\p{Surrogate}/gu, '')

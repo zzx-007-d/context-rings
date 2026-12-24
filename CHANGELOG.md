@@ -1,0 +1,13 @@
+# Changelog
+
+Notable changes to context-rings. Versions follow [Semantic Versioning](https://semver.org).
+
+## Unreleased
+
+The first public version, 0.1.0:
+
+- Rings for the context, the 5-hour and 7-day limits and the prompt cache.
+- Master prompt button and `/master`, which rewrite a draft into a stronger prompt.
+- Compact button, with a half that tells the summary what to keep.
+- Tasks button for the desktop app's Background tasks pane.
+- `/context-rings` to show or hide the row.

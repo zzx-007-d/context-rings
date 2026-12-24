@@ -5,5 +5,8 @@
   "author": {
     "name": "zzx-007-d"
   },
+  "homepage": "https://github.com/zzx-007-d/context-rings#readme",
+  "repository": "https://github.com/zzx-007-d/context-rings",
+  "license": "MIT",
   "types": "./types/index.d.ts"
 }

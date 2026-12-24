@@ -1,0 +1,28 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        claude-code: [stable, latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global @anthropic-ai/claude-code@${{ matrix.claude-code }}
+      # Neither command needs a Claude account. The type check isn't here: its
+      # types are written only by an interactive session (see CONTRIBUTING.md).
+      - run: claude plugin validate .
+      - run: claude plugin test .

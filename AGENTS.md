@@ -1,18 +1,27 @@
 # context-rings
 
-A Claude Code mod: a row of rings and buttons above the prompt. `README.md` describes what each figure and button does; update it when that behavior changes.
+A Claude Code mod: a row of rings and buttons above the prompt. `README.md` is the overview for users and `REFERENCE.md` describes what each figure and button does; update them when that behavior changes, and add a line to `CHANGELOG.md`.
 
 ## Where things are
 
-- `hooks/register.tsx`: the whole mod. `types/index.d.ts` declares its shared state. In file order, with names to search for:
-  - Colors and ring drawing: `contextTone`, `limitTone`, `ringSvg`, `motionOf`.
-  - Reading and updating the figures: `setLimits`, `setCache`, `readAppLimits` (the desktop app's usage card), `refresh`, `tick`.
-  - Tasks button: `toggleTasks`.
-  - Compact button: `COMPACT_INSTRUCTIONS`, `runCompact`.
-  - Master prompt button: `MASTER_SYSTEM`, `recentConversation`, `rewriteDraft`, `undoRewrite`, `pressMaster`.
-  - `register`, at the end: the event handlers, the two commands and the row itself (`AbovePrompt`).
+- `hooks/`: the mod.
+  - `register.tsx`: the entry, with the event handlers and the two commands.
+  - `row.tsx`: draws the row (`drawRow`).
+  - `rings.ts`: colors, ring pictures and their motion (`contextTone`, `limitTone`, `ringSvg`, `motionOf`).
+  - `usage.ts`: reads the figures and keeps them current (`setLimits`, `setCache`, `readAppLimits` for the desktop app's usage card, `refresh`, `tick`).
+  - `compact.ts`: the Compact button (`COMPACT_INSTRUCTIONS`, `runCompact`).
+  - `master.ts`: the Master prompt button (`MASTER_SYSTEM`, `recentConversation`, `rewriteDraft`, `undoRewrite`, `pressMaster`).
+  - `desktop.ts`: calls to the desktop app's tools, and the Tasks button (`callApp`, `toggleTasks`).
+- `types/index.d.ts`: declares the mod's shared state.
 - `tests/rings.test.tsx`: all the tests. The test kit can't simulate `/clear`, so check that by hand.
 - `eval/`: measures the Master prompt rewrites by calling real models. `eval/mod/` is a separate helper mod that only the evaluation loads.
+
+## Code split across files
+
+The engine reads the source before loading it, and refuses the mod if either rule is broken:
+
+- A function that takes `$` and is used from another file must be a `function` declaration, not an arrow function in a `const`. The mod writes all such top-level functions this way.
+- Each file declares with `atom(...)` the state values it uses; they can't be imported from another file. Keep the key and the first value the same everywhere.
 
 ## Checks
 
@@ -26,13 +35,13 @@ tsc -p .
 
 `tsc` needs `.claude-plugin/types/`, which git ignores. If it reports `TS5083: Cannot read file`, that folder is missing: ask the user to run `claude --plugin-dir .` here once, as only an interactive session writes it (`claude -p` doesn't). Until then, report the type check as not run and leave `tsconfig.json` and the code as they are.
 
-`.githooks/pre-push` runs the same checks before every push and stops it if one fails. Each clone turns it on once with `git config core.hooksPath .githooks`. If it stops a push, fix the cause; don't skip it with `--no-verify`.
+`.githooks/pre-push` runs the same checks before every push and stops it if one fails. Each clone turns it on once with `git config core.hooksPath .githooks`. If it stops a push, fix the cause; don't skip it with `--no-verify`. `.github/workflows/checks.yml` runs the first two on GitHub.
 
 ## Changing Master prompt
 
-Read `eval/README.md` (in Italian) before changing `MASTER_SYSTEM`, `MASTER_MODEL` or the model call in `hooks/register.tsx`: such a change needs a new evaluation.
+Read `eval/README.md` before changing `MASTER_SYSTEM`, `MASTER_MODEL` or the model call in `hooks/master.ts`: such a change needs a new evaluation.
 
-- Ask the user before starting an evaluation. With every draft and the default config it makes 705 rewrites, plus about as many checks and as many comparisons, all counted in their plan's limits. `EVAL_ONLY` limits it to a few drafts.
+- Ask the user before starting an evaluation. With the maintainer's 47 drafts and the default config it makes 705 rewrites, plus about as many checks and as many comparisons, all counted in their plan's limits. `EVAL_ONLY` limits it to a few drafts.
 - To compare new instructions with the old ones, run it before committing: `eval/config-prompt.json` takes the old ones from the last commit.
 - `eval/master-eval.mjs` holds a copy of the code that puts the conversation and draft together. Change both together.
 

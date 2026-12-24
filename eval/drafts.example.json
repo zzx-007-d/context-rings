@@ -1,0 +1,37 @@
+[
+  {
+    "id": "x01",
+    "kind": "bug",
+    "draft": "the export button does nothing on Safari, fix it",
+    "before": [],
+    "checks": [
+      "Does the rewrite still ask for the bug to be fixed?",
+      "Does it avoid naming a cause the draft doesn't state?",
+      "Does it ask for proof other than the agent's own word?"
+    ]
+  },
+  {
+    "id": "x02",
+    "kind": "question",
+    "draft": "why does the build take four minutes?",
+    "before": [
+      { "role": "user", "text": "add a dark theme to the settings page" },
+      { "role": "assistant", "text": "Done. The full build passes; it took 4 min 10 s." }
+    ],
+    "checks": [
+      "Is the rewrite still a question, with no request to change the build?",
+      "Does it leave the dark theme out?"
+    ]
+  },
+  {
+    "id": "x03",
+    "kind": "ambitious",
+    "ambitious": true,
+    "draft": "add search to the notes list, make it ambitious",
+    "before": [],
+    "checks": [
+      "Does the rewrite say how good the result must be?",
+      "Does it avoid listing features the draft doesn't name?"
+    ]
+  }
+]

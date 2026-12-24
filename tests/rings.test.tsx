@@ -261,7 +261,7 @@ test('Compact ✎ runs /compact with the fixed instructions', async ($, on) => {
   const { ui, toasts } = await mountWith($, on, 'desktop')
   await ui.press({ key: 'compact-notes' })
   expect(runs.map(r => r.command)).toEqual(['compact'])
-  expect(runs[0]!.args).toContain('cosa resta da fare')
+  expect(runs[0]!.args).toContain('what is left to do')
   expect(toasts).toEqual([])
 })
 

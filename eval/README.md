@@ -1,44 +1,67 @@
-# Prova del pulsante Master prompt
+# Master prompt evaluation
 
-Confronta diverse impostazioni della chiamata a Sonnet fatta dal pulsante (effort, ragionamento acceso o spento) oppure due versioni delle istruzioni. Va rifatta ogni volta che cambia il prompt di sistema (`MASTER_SYSTEM` in `hooks/register.tsx`), il modello o la chiamata. Il prompt di sistema, il modello, `maxTokens` e i limiti della conversazione la prova li legge direttamente da `hooks/register.tsx`. Il modo in cui la conversazione e la bozza vengono composte è invece copiato nello script: se in `hooks/register.tsx` cambia, la prova si ferma con un errore che indica le righe da aggiornare.
+Compares settings of the model call behind the Master prompt button (effort, thinking on or off, model), or two versions of its instructions. Run it again whenever `MASTER_SYSTEM`, the model or the call changes in `hooks/master.ts`.
 
-## Rifarla
+The script reads the instructions, the model, `maxTokens` and the conversation limits straight from `hooks/master.ts`. The code that puts the conversation and the draft together is copied into the script instead. If the original changes, the script stops and names the lines to update.
 
-```powershell
-node eval/master-eval.mjs all <nome-giro>
-```
+**It calls real models and uses your plan's limits.** The number of calls is drafts × arms × repeats, plus about as many checks and comparisons. With the five arms of `eval/config.json` and 47 drafts, that's 705 rewrites before the checks and comparisons.
 
-Il risultato va in `eval/data/runs/<nome-giro>/report.md`. I passi si possono anche lanciare uno alla volta: `rewrite`, `check`, `judge`, `report`. Per esempio, dopo aver cambiato solo il giudice si rifanno `judge` e `report` sulle stesse riscritture.
+## Drafts
 
-Per un giro di prova piccolo, con un'altra configurazione e solo alcune bozze:
+The script reads `eval/data/drafts.json`, which git ignores because it may hold private messages. The drafts used to develop the mod come from real conversations and aren't published, so your results won't match past ones exactly.
 
-```powershell
-$env:EVAL_CONFIG='eval/data/trial-config.json'; $env:EVAL_ONLY='d01,d12'; node eval/master-eval.mjs all prova
-```
-
-Dopo aver cambiato le istruzioni e prima di salvarle in un commit, questo le confronta con quelle dell'ultimo commit:
+To start from three invented examples, copy them there (PowerShell):
 
 ```powershell
-$env:EVAL_CONFIG='eval/config-prompt.json'; node eval/master-eval.mjs all <nome-giro>
+New-Item -ItemType Directory -Force eval/data; Copy-Item eval/drafts.example.json eval/data/drafts.json
 ```
 
-Un braccio con `"rev"` usa le istruzioni di quel commit; senza, quelle dei file come sono adesso.
+Three drafts show that everything works, but are too few to base a decision on. Each draft has:
 
-Lo script divide le richieste in più file, perché il mod di prova ne può leggere al massimo 4 MB per volta: bracci e bozze non hanno quindi un limite. Le chiamate però crescono in fretta: con i cinque bracci di `eval/config.json` e tutte le bozze sono 705 riscritture, più altrettanti controlli e confronti. Per spendere meno si scelgono meno bozze con `EVAL_ONLY`.
+| Field | Meaning |
+|---|---|
+| `id` | A unique short name |
+| `kind` | The kind of request, shown in the report |
+| `draft` | The text to rewrite |
+| `before` | The conversation before it, as `{ "role", "text" }` messages; may be empty |
+| `checks` | Yes/no questions about the rewrite, where "yes" is the good answer |
+| `ambitious` | `true` if the draft asks for ambition, which allows 120 added words instead of 60 |
 
-## Come funziona
+To collect candidates from your own conversations, run `node eval/extract.mjs`. It reads those saved in `~/.claude/projects` and writes `eval/data/pool.json`, on your computer only. Choose drafts from there and write their checks by hand. Changing the drafts changes the test, so earlier runs can no longer be compared with new ones.
 
-- **Bozze** (`eval/data/drafts.json`): 47 bozze. Le prime 24 sono messaggi veri presi dalle conversazioni salvate. Coprono 8 tipi di richiesta (3 bozze per tipo), diversi gradi di precisione, conversazioni brevi e lunghe (14 contengono "esche": controlli o percorsi che la riscrittura non deve trasformare in compiti), italiano e inglese, righe singole e testi lunghi. Ognuna ha 2-4 domande sì/no scritte apposta. Le altre 18, aggiunte il 18 dicembre 2026, sono 12 bozze che chiedono ambizione (d25-d30 usate per mettere a punto le istruzioni, d37-d42 solo per verificarle), 2 trappole (d31, d32: la parola c'è ma non deve far aggiungere niente), 3 risposte brevi e una richiesta nuova scritta in poche parole. Le ultime 5 (d43-d47), inventate il 19 dicembre 2026, controllano che una domanda resti una domanda e che una funzione nuova non porti con sé una libreria. Nelle bozze ambiziose la richiesta è quasi sempre vera, la parola "ambizioso" è stata aggiunta. Note sulla scelta e sui buchi in `eval/data/drafts-notes.md`.
-- **Bracci e confronti** (`eval/config.json`): ogni braccio è un effort con il ragionamento acceso o spento; i confronti dicono quali coppie di bracci giudicare. Il giudice è un altro modello (Opus), non Sonnet.
-- **Chiamate**: passano tutte dal mod di prova in `eval/mod`, che fa la stessa chiamata `$.model.complete` del pulsante. Lo script lo carica con `claude -p --plugin-dir eval/mod "/master-eval <jobs> <out>"`.
-- **Controlli**:
-  1. *Uno script senza modello*: al massimo 60 parole aggiunte (120 se la bozza chiede ambizione) e 250 in tutto, percorsi, codice e citazioni della bozza conservati, nessun preambolo, al massimo 2 segnaposti, stessa lingua.
-  2. *Il giudice risponde alle domande sì/no della bozza* e dice se la riscrittura è meglio, pari o peggio della bozza così com'è.
-  3. *Il giudice confronta due riscritture della stessa bozza*: chiede con quale l'agente farebbe quello che la persona voleva. Il metro è diverso dalle regole date a Sonnet, e l'ordine A/B è bilanciato.
-- **Decisione**: si passa al braccio più caro solo se vince i confronti con il limite basso dell'intervallo al 95% sopra il 50%, se non sbaglia più domande sì/no, se non ha più chiamate fallite e se il 90° percentile del tempo, chiamate fallite comprese, resta sotto i 10 secondi. Gli intervalli si calcolano ricampionando le bozze intere.
+## Running it
 
-## Rifare le bozze
+```powershell
+node eval/master-eval.mjs all <run-name>
+```
 
-`node eval/extract.mjs` rilegge le conversazioni salvate in `~/.claude/projects` e scrive `eval/data/pool.json`. Le bozze sono state scelte da lì una volta sola. Sceglierne di nuove cambia la prova, quindi i giri fatti prima non sono più confrontabili.
+The result goes to `eval/data/runs/<run-name>/report.md`. The steps can also run one at a time: `rewrite`, `check`, `judge`, `report`. After changing only the judge, for example, run `judge` and `report` again on the same rewrites.
 
-`eval/data/` contiene messaggi privati ed è esclusa da git (`.gitignore`).
+For a small trial, choose the drafts with `EVAL_ONLY`, and another configuration with `EVAL_CONFIG`:
+
+```powershell
+$env:EVAL_ONLY='x01,x02'; node eval/master-eval.mjs all trial
+```
+
+After changing the instructions and before committing them, compare them with those of the last commit:
+
+```powershell
+$env:EVAL_CONFIG='eval/config-prompt.json'; node eval/master-eval.mjs all <run-name>
+```
+
+An arm with `"rev"` uses the instructions of that commit; without it, those of the files as they are now.
+
+## How it works
+
+- **Arms and comparisons** (`eval/config.json`): each arm is one setting of the call, and the comparisons say which pairs of arms to judge. The judge is a different model (Opus), not Sonnet.
+- **Calls** all go through the helper mod in `eval/mod`, which makes the same `$.model.complete` call as the button. The script loads it with `claude -p --plugin-dir eval/mod`. It splits the requests into several files, as the helper can read at most 4 MB at a time.
+- **Checks**:
+  1. *A script, with no model*, checks that at most 60 words are added (120 for ambitious drafts) and that the rewrite has at most 250. It also checks that paths, code and quotes are kept, that there's no preamble, that there are at most two placeholders and that the language is the same (it tells only Italian and English apart).
+  2. *The judge answers the draft's yes/no questions* and says whether the rewrite is better than the draft, the same or worse.
+  3. *The judge compares two rewrites of the same draft* and says with which one the agent would do what the person wanted. The A/B order is balanced.
+- **Decision**: a costlier arm is adopted only if all of these hold:
+  - it wins the comparisons with the low end of the 95% interval above 50%;
+  - it fails no more yes/no questions and no more calls;
+  - 90% of its calls, failed ones included, finish in under 10 seconds.
+
+  The intervals are computed by resampling whole drafts.
