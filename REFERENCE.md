@@ -33,7 +33,7 @@ Where the figures come from:
 
 ### Motion
 
-- When a figure changes, its ring moves to the new value in half a second.
+- When a figure changes, its ring moves to the new value within a second.
 - The cache's ring runs down smoothly over the time left.
 - When the context or a limit turns red, or the cache goes cold, the ring pulses three times. A ring that is already red when the row appears doesn't pulse.
 - Nothing moves if the system asks for less motion. On Windows that's Settings → Accessibility → Visual effects → Animation effects.
@@ -46,7 +46,7 @@ What the rewrite does, as its instructions ask:
 
 - It keeps your request, your constraints and your language.
 - It adds the two or three points that matter most for that draft, such as the final goal, what "done" means, or a test or measurement that proves the result.
-- It adds at most about 60 words. A draft that is already specific comes back nearly as it is.
+- It adds at most about 60 words, or 120 for the ambitious version. A draft that is already specific comes back nearly as it is.
 - A short reply such as "yes, do it" comes back word for word, and a message says so.
 - It doesn't guess causes or fixes. What only you know becomes a placeholder, such as `[how much faster?]`.
 
