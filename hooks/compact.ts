@@ -24,6 +24,9 @@ const COMPACT_INSTRUCTIONS =
   'the errors still open, with their exact message; what is left to do. If a task has just been finished, keep ' +
   "its result and where it is, not the steps that led there. Write the summary in the conversation's language."
 
+// The run that holds the button: one left over from before a reset must not free a newer one's.
+let compactRun: symbol | undefined
+
 // Runs /compact as if it were typed, so it works where the session is driven
 // by an app (the desktop app is an SDK session, where `$.session.compact()` is
 // refused). While Claude is working it waits for the turn to end, as a typed
@@ -32,22 +35,21 @@ const COMPACT_INSTRUCTIONS =
 // becomes the instructions in place of the fixed ones and leaves the box; a
 // refused compact puts it back, before anything typed meanwhile. One runs at a
 // time: a second press would compact the summary again.
-let isCompactBusy = false
 export async function compact($: EngineInterface, withInstructions = false) {
-  if (isCompactBusy) return
-  isCompactBusy = true
+  if (compactRun) return
+  const run = Symbol()
+  compactRun = run
   try {
     await update($, isCompacting, () => true)
     await runCompact($, withInstructions)
   } finally {
-    isCompactBusy = false
-    await update($, isCompacting, () => false)
+    if (compactRun === run) await resetCompact($)
   }
 }
 
 // A /compact still waiting when the conversation is swapped belonged to the old one.
 export async function resetCompact($: EngineInterface) {
-  isCompactBusy = false
+  compactRun = undefined
   await update($, isCompacting, () => false)
 }
 

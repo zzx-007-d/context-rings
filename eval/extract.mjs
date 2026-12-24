@@ -1,6 +1,6 @@
 // Collects candidate drafts for the Master prompt test from saved Claude Code
-// conversations: each message the person typed, with the conversation text
-// before it cut the way the button cuts it. Writes eval/data/pool.json.
+// conversations: each message the person typed, with up to ten messages before
+// it, whole: master-eval.mjs cuts them as the button does. Writes eval/data/pool.json.
 // Usage: node eval/extract.mjs [projectsDir]
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'

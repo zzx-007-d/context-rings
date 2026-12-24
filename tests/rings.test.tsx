@@ -376,6 +376,31 @@ test('a compaction under way shows on the button, and a second press does nothin
   expect(await ui.find({ key: 'compact-notes' })).toBeDefined()
 })
 
+// A new session start stands in for /clear, which the test kit can't simulate: both call resetCompact.
+test('a compaction left over from before a reset does not free the button of a newer one', async ($, on) => {
+  masterKit(on, { draft: '' })
+  const releases: (() => void)[] = []
+  on('command.run', { command: 'compact' }, () => new Promise(go => { releases.push(() => go({ text: '' })) }) as never)
+  const { ui } = await mountWith($, on, 'desktop')
+  const label = async () => (await ui.find({ key: 'compact' }))?.props.label
+  const old = ui.press({ key: 'compact' })
+  await ui.drawn()
+  await $.session.start({ cwd: '/' } as never)
+  await ui.drawn()
+  expect(await label()).toBe('Compact')
+  const newer = ui.press({ key: 'compact' })
+  await ui.drawn()
+  expect(releases).toHaveLength(2)
+  releases[0]!()
+  await old
+  expect(await label()).toBe('Compacting…')
+  await ui.press({ key: 'compact' })
+  expect(releases).toHaveLength(2)
+  releases[1]!()
+  await newer
+  expect(await label()).toBe('Compact')
+})
+
 test('Compact stands out only while the context is red', async ($, on) => {
   const u: Usage = { ...BASE, tokens: 260_000 }
   const { ui } = await mountWith($, on, 'desktop', u)
