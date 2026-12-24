@@ -1,6 +1,6 @@
 # context-rings
 
-A Claude Code mod: a row of rings and buttons above the prompt. `README.md` is the overview for users and `REFERENCE.md` describes what each figure and button does; update them when that behavior changes, and add a line to `CHANGELOG.md`.
+A Claude Code mod: a row of rings and buttons above the prompt. `README.md` is the overview for users and `REFERENCE.md` describes what each figure and button does; update them when that behavior changes, and add a line to `CHANGELOG.md`. Add or update a test for each change in behavior. Read [CONTRIBUTING.md](CONTRIBUTING.md) before setting up a clone, opening a pull request or making a release.
 
 ## Where things are
 
@@ -54,9 +54,9 @@ Read `eval/README.md` before changing `MASTER_SYSTEM`, `MASTER_MODEL` or the mod
 
 ## Decisions to keep
 
-Raise it with the user before reversing one of these:
+Raise it with the user before reversing one of these. Each has the date it was made and, where it was measured, the result:
 
-- **Compact ✎ sends fixed instructions and asks no other model.** The session's own model has read the whole conversation; another would see only the last messages and use more of the limits.
-- **Master prompt uses Sonnet at effort `high`.** In the evaluation, `medium` padded drafts more often, `xhigh` was too slow, and Haiku lost most comparisons.
-- **The rewrite's word limit is only in the instructions.** Counting words in code and asking again would double the time and cost.
-- **Master prompt adds ambition only when asked**, by the draft or by ★. It sets how good the result must be, not a list of features: Sonnet can't see the project and would invent requirements.
+- **Compact ✎ sends fixed instructions and asks no other model** (2026-12-10, not measured). The session's own model has read the whole conversation; another would see only the last messages and use more of the limits.
+- **Master prompt uses Sonnet at effort `high`** (2026-12-10, 24 drafts × 3 repeats). `medium` broke the length and format rules in 58% of rewrites, against 22% for `high`. `xhigh` broke them in only 4%, but was too slow: 10% of its calls took over 14 seconds, and the limit is 10. Haiku won only 35–43% of the comparisons with Sonnet.
+- **The rewrite's word limit is only in the instructions** (2026-12-08). Counting words in code and asking again would double the time and cost. The limit is a brake, not a guarantee: in the evaluation of 2026-12-19, 23% of rewrites went over it.
+- **Master prompt adds ambition only when asked, by the draft or by ★** (2026-12-19, 47 drafts × 3 repeats). It sets how good the result must be, not a list of features: Sonnet can't see the project and would invent requirements. On the 15 drafts that ask for ambition, these instructions beat the earlier ones 31 to 14; over all the drafts the result was inconclusive (57% won, 95% interval 45–68%).

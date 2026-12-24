@@ -57,7 +57,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHA
 
 ## Credits
 
-The Master prompt button was inspired by [master-prompt-mod](https://github.com/ydarwish1/master-prompt-mod) by Yusif Darwish (MIT).
+The row of rings and the Master prompt button were inspired by [master-prompt-mod](https://github.com/ydarwish1/master-prompt-mod) by Yusif Darwish (MIT).
 
 ## License
 

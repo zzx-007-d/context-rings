@@ -6,7 +6,7 @@ In a bug report, include your Claude Code version (`claude --version`), where yo
 
 ## Setup
 
-You need Claude Code, and TypeScript for the type check (tested with 6.0.3). There is nothing else to install.
+You need Claude Code (tested with 2.1.356), and TypeScript for the type check (tested with 6.0.3). There is nothing else to install.
 
 ```shell
 git clone https://github.com/zzx-007-d/context-rings
