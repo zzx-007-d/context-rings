@@ -1,6 +1,6 @@
 {
   "name": "context-rings",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A row above the prompt with rings for the context, the 5-hour and 7-day limits and the prompt cache, and buttons to rewrite your draft into a stronger prompt, compact the conversation and open the Background tasks pane. /context-rings shows or hides it.",
   "author": {
     "name": "zzx-007-d"

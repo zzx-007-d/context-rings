@@ -2,7 +2,7 @@
 
 Notable changes to context-rings. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.1.1 - 2026-12-24
 
 - Undo now also works when the app doesn't confirm that it put the rewrite in the prompt box, when the box drops invisible characters from it, when both happen at once, and after a message that was refused.
 - A draft that is a single code block keeps its fence.
