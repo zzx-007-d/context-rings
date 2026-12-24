@@ -1,0 +1,2 @@
+# Ignored by git, but the type check needs it: Claude Code copies it into new worktrees
+.claude-plugin/types/
