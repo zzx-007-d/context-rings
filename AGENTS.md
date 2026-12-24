@@ -34,6 +34,8 @@ claude plugin test .
 tsc -p .
 ```
 
+To run them with one command, use `sh .githooks/pre-push` (on Windows, from Git Bash). It skips the type check, with a message, if `.claude-plugin/types/` is missing.
+
 `tsc` needs `.claude-plugin/types/`, which git ignores. If it reports `TS5083: Cannot read file`, that folder is missing: ask the user to run `claude --plugin-dir .` here once, as only an interactive session writes it (`claude -p` doesn't). Until then, report the type check as not run and leave `tsconfig.json` and the code as they are.
 
 `.githooks/pre-push` runs the same checks before every push and stops it if one fails. Each clone turns it on once with `git config core.hooksPath .githooks`. If it stops a push, fix the cause; don't skip it with `--no-verify`. `.github/workflows/checks.yml` runs the first two on GitHub.

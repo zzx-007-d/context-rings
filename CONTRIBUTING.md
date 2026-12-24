@@ -6,7 +6,7 @@ In a bug report, include your Claude Code version (`claude --version`), where yo
 
 ## Setup
 
-You need Claude Code, and TypeScript for the type check. There is nothing else to install.
+You need Claude Code, and TypeScript for the type check (tested with 6.0.3). There is nothing else to install.
 
 ```shell
 git clone https://github.com/zzx-007-d/context-rings
@@ -24,6 +24,8 @@ claude plugin validate .
 claude plugin test .
 tsc -p .
 ```
+
+To run them with one command, use `sh .githooks/pre-push` (on Windows, from Git Bash). It skips the type check, with a message, if `.claude-plugin/types/` is missing.
 
 GitHub runs the first two on every pull request, with the stable and the latest Claude Code. It can't run the type check, because only an interactive session writes the types, so run that one yourself.
 
