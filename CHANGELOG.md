@@ -2,9 +2,9 @@
 
 Notable changes to context-rings. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.1.0 - 2026-12-24
 
-The first public version, 0.1.0:
+The first public version:
 
 - Rings for the context, the 5-hour and 7-day limits and the prompt cache.
 - Master prompt button and `/master`, which rewrite a draft into a stronger prompt.
