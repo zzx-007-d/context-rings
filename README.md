@@ -48,7 +48,7 @@ The limits show only with a Claude subscription. `/context-rings` shows or hides
 ## Known limits
 
 - In the desktop app, the account-wide limits and the Tasks button rely on the app's internal tools, which an update can change. If the usage figures can't be read, the row falls back to those of the current session.
-- In a new chat the desktop app shows no row until the first message. `/master` works there.
+- In a new chat, or after `/clear`, the desktop app shows no row until the first message. `/master` works there.
 - The interface is in English. Rewrites follow the language of your draft.
 
 ## Contributing
